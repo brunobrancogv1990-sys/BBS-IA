@@ -59,3 +59,33 @@ data class AgentTask(
     val isActive: Boolean
         get() = status == "pendente" || status == "em_andamento" || status == "bloqueada"
 }
+
+/** Uma missão em segundo plano (trabalho persistente, retomável). */
+data class Mission(
+    val id: Long,
+    val objective: String,
+    val plan: String,
+    val status: String,
+    val progress: String,
+    val report: String,
+    val pendingAuthorization: String?,
+    val authorizationDecision: String?,
+    val conversationId: Long?,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val startedAt: Long?,
+    val finishedAt: Long?
+)
+
+/** Uma etapa registrada de uma missão. */
+data class MissionStep(
+    val id: Long,
+    val missionId: Long,
+    val description: String,
+    /** nuvem/local/pausavel/precisa_usuario. */
+    val kind: String,
+    /** ok/erro/autorizacao/info. */
+    val status: String,
+    val result: String,
+    val timestamp: Long
+)
