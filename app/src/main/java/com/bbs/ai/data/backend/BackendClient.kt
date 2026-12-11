@@ -13,13 +13,14 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
- * Sincronização OPCIONAL com o servidor da BBS IA (pasta backend/).
+ * Comunicação com o servidor da BBS IA (pasta backend/), onde a chave
+ * do Gemini fica guardada — ela nunca entra no APK.
  *
  * Se o endereço do servidor estiver vazio nas Configurações, nada é
- * enviado e o aplicativo trabalha somente local — nenhuma nuvem ativa
- * é fingida. Com endereço configurado, o estado da missão (objetivo,
- * plano, etapas, relatório) é espelhado no servidor para continuidade
- * e acompanhamento. Senhas nunca são enviadas.
+ * enviado e nenhuma nuvem ativa é fingida. Com endereço + token
+ * pessoal configurados, o chat/missões usam o proxy do servidor
+ * (ver AiSettings.effectiveBaseUrl) e o estado das missões é
+ * espelhado para continuidade. Senhas nunca são enviadas.
  */
 class BackendClient(
     private val http: OkHttpClient = OkHttpClient.Builder()
@@ -29,12 +30,16 @@ class BackendClient(
 ) {
 
     /** Testa se o servidor responde (GET /health). */
-    suspend fun health(backendUrl: String): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun health(backendUrl: String, backendToken: String = ""): Result<String> =
+        withContext(Dispatchers.IO) {
         runCatching {
-            val request = Request.Builder()
+            val builder = Request.Builder()
                 .url(normalize(backendUrl) + "/health")
                 .get()
-                .build()
+            if (backendToken.isNotBlank()) {
+                builder.addHeader("Authorization", "Bearer $backendToken")
+            }
+            val request = builder.build()
             http.newCall(request).execute().use { response ->
                 val body = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
@@ -51,6 +56,7 @@ class BackendClient(
      */
     suspend fun syncMission(
         backendUrl: String,
+        backendToken: String,
         mission: Mission,
         steps: List<MissionStep>
     ): Boolean {
@@ -84,10 +90,13 @@ class BackendClient(
                         }
                     )
                 }
-                val request = Request.Builder()
+                val builder = Request.Builder()
                     .url(normalize(backendUrl) + "/missions/${mission.id}/sync")
                     .post(payload.toString().toRequestBody("application/json".toMediaType()))
-                    .build()
+                if (backendToken.isNotBlank()) {
+                    builder.addHeader("Authorization", "Bearer $backendToken")
+                }
+                val request = builder.build()
                 http.newCall(request).execute().use { it.isSuccessful }
             } catch (e: Exception) {
                 false
