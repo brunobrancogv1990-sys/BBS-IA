@@ -1,1 +1,13 @@
-{"description":"Servidor de missões da BBS IA (fila, agente, memória, sincronização). Sem dependências externas.","engines":{"node":">=18"},"name":"bbs-ia-backend","private":true,"scripts":{"start":"node server.js"},"type":"module","version":"3.0.0"}
+{
+  "description": "Servidor da BBS IA: proxy do Gemini (chave só no servidor), fila de missões, memória operacional e sincronização. Sem dependências externas.",
+  "engines": {
+    "node": ">=18"
+  },
+  "name": "bbs-ia-backend",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "type": "module",
+  "version": "4.0.0"
+}

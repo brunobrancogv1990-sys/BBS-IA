@@ -1,38 +1,86 @@
-// BBS IA — servidor de missões (backend opcional)
+// BBS IA — servidor (backend) para hospedagem gratuita (Render)
 //
-// Serviço mínimo, sem dependências externas (só Node.js >= 18):
-// - fila de missões com execução em segundo plano no servidor;
-// - agente com ferramentas (busca/leitura web) via API compatível
-//   com o padrão OpenAI Chat Completions;
-// - memória e progresso persistidos em arquivo JSON;
-// - retomada: missões interrompidas voltam para a fila ao reiniciar;
-// - API REST para o aplicativo Android sincronizar e acompanhar.
+// Serviço sem dependências externas (só Node.js >= 18):
+// - PROXY de chat compatível com OpenAI: POST /v1/chat/completions
+//   injeta a chave do Gemini (que fica SÓ aqui, nunca no APK) e
+//   repassa ao provedor, incluindo tool calling e streaming;
+// - autenticação por token pessoal (BBS_ACCESS_TOKEN): sem token, 401;
+// - rate limit simples por IP e logs de operações sem segredos;
+// - fila de missões em segundo plano no servidor (agente com
+//   ferramentas web/memória), memória e sincronização com o app;
+// - persistência em arquivo JSON + retomada após reinício.
 //
-// IMPORTANTE: este código é entregue pronto, mas NÃO está hospedado.
-// Para a nuvem funcionar de verdade, o Bruno precisa hospedar este
-// serviço numa conta dele (ver README.md desta pasta) e colar o
-// endereço em Configurações > Servidor da BBS IA no aplicativo.
-// Sem isso, o aplicativo trabalha somente local, em segundo plano
-// no próprio aparelho — nenhuma nuvem é fingida.
+// Variáveis de ambiente (ver backend/README.md):
+//   PORT              porta HTTP (o Render injeta; padrão 3000)
+//   GEMINI_API_KEY    chave do Google Gemini — OBRIGATÓRIA, só aqui
+//   BBS_ACCESS_TOKEN  token pessoal do Bruno — OBRIGATÓRIO
+//   BBS_AI_BASE_URL   provedor (padrão: Gemini compatível com OpenAI)
+//   BBS_AI_MODEL      modelo das missões no servidor
+//   BBS_DATA_FILE     arquivo de persistência (padrão ./data.json)
+// Legado aceito: BBS_AI_API_KEY no lugar de GEMINI_API_KEY.
 //
-// Variáveis de ambiente:
-//   PORT            porta HTTP (padrão 3000)
-//   BBS_AI_BASE_URL endereço do provedor (padrão Groq)
-//   BBS_AI_MODEL    modelo (padrão llama-3.3-70b-versatile)
-//   BBS_AI_API_KEY  chave do provedor (obrigatória para executar)
-//   BBS_DATA_FILE   arquivo de persistência (padrão ./data.json)
+// ATENÇÃO (plano gratuito do Render): o disco é EFÊMERO — o arquivo
+// JSON pode ser apagado em reinícios/implantações. A memória principal
+// e o histórico ficam no celular (Room); o servidor guarda fila e
+// estado operacional das missões. Ver README para backup/recuperação.
 
 import { createServer } from "node:http";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { timingSafeEqual } from "node:crypto";
+import { Readable } from "node:stream";
 
 const PORT = Number(process.env.PORT || 3000);
-const BASE_URL = (process.env.BBS_AI_BASE_URL || "https://api.groq.com/openai/v1").replace(/\/$/, "");
-const MODEL = process.env.BBS_AI_MODEL || "llama-3.3-70b-versatile";
-const API_KEY = process.env.BBS_AI_API_KEY || "";
+const BASE_URL = (process.env.BBS_AI_BASE_URL ||
+  "https://generativelanguage.googleapis.com/v1beta/openai").replace(/\/$/, "");
+const MODEL = process.env.BBS_AI_MODEL || "gemini-2.5-flash";
+const API_KEY = process.env.GEMINI_API_KEY || process.env.BBS_AI_API_KEY || "";
+const ACCESS_TOKEN = process.env.BBS_ACCESS_TOKEN || "";
 const DATA_FILE = process.env.BBS_DATA_FILE || new URL("./data.json", import.meta.url).pathname;
+const MAX_BODY_BYTES = 12 * 1024 * 1024; // imagens de visão em base64
 
 // ---------------------------------------------------------------------------
-// Persistência simples em arquivo JSON (missões + memória)
+// Logs de operações (nunca registram segredos, corpos ou cabeçalhos)
+// ---------------------------------------------------------------------------
+
+function logOperation(method, path, status, startedAt, ip) {
+  const ms = Date.now() - startedAt;
+  console.log(`${new Date().toISOString()} ${method} ${path} ${status} ${ms}ms ip=${ip}`);
+}
+
+// ---------------------------------------------------------------------------
+// Autenticação por token pessoal + rate limit simples por IP
+// ---------------------------------------------------------------------------
+
+function isAuthorized(req) {
+  if (!ACCESS_TOKEN) return false; // sem token configurado: fecha tudo
+  const header = req.headers.authorization || "";
+  const presented = header.startsWith("Bearer ") ? header.slice(7) : "";
+  if (!presented || presented.length !== ACCESS_TOKEN.length) return false;
+  return timingSafeEqual(Buffer.from(presented), Buffer.from(ACCESS_TOKEN));
+}
+
+const RATE_WINDOW_MS = 60_000;
+const RATE_LIMITS = { chat: 30, geral: 180 }; // requisições por minuto/IP
+const rateBuckets = new Map(); // ip -> { chat: [ts], geral: [ts] }
+
+function rateLimited(ip, kind) {
+  const now = Date.now();
+  let bucket = rateBuckets.get(ip);
+  if (!bucket) {
+    bucket = { chat: [], geral: [] };
+    rateBuckets.set(ip, bucket);
+  }
+  for (const key of Object.keys(bucket)) {
+    bucket[key] = bucket[key].filter((ts) => now - ts < RATE_WINDOW_MS);
+  }
+  if (bucket[kind].length >= RATE_LIMITS[kind]) return true;
+  bucket[kind].push(now);
+  if (kind === "chat") bucket.geral.push(now);
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// Persistência simples em arquivo JSON (missões + memória operacional)
 // ---------------------------------------------------------------------------
 
 function loadStore() {
@@ -49,7 +97,8 @@ function loadStore() {
 
 const store = loadStore();
 function saveStore() {
-  // Gravação imediata: se o servidor cair, nenhuma etapa se perde.
+  // Gravação imediata: se o servidor cair, nenhuma etapa se perde
+  // (dentro dos limites do disco efêmero do plano gratuito).
   writeFileSync(DATA_FILE, JSON.stringify(store, null, 2));
 }
 
@@ -247,7 +296,7 @@ async function executeMission(missionId) {
   if (!API_KEY) {
     mission.status = "falhou";
     mission.report =
-      "O servidor está sem a chave do provedor (variável BBS_AI_API_KEY). " +
+      "O servidor está sem a chave do Gemini (variável GEMINI_API_KEY). " +
       "Configure a chave na hospedagem e retome a missão.";
     mission.updatedAt = Date.now();
     saveStore();
@@ -337,46 +386,172 @@ async function executeMission(missionId) {
 }
 
 // ---------------------------------------------------------------------------
-// API REST
+// HTTP: utilidades
 // ---------------------------------------------------------------------------
 
 function sendJson(res, status, payload) {
   const body = JSON.stringify(payload);
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
   res.end(body);
+  return status;
 }
 
-function readBody(req) {
-  return new Promise((resolve) => {
-    let data = "";
-    req.on("data", (chunk) => { data += chunk; });
-    req.on("end", () => {
-      try { resolve(data ? JSON.parse(data) : {}); }
-      catch { resolve({}); }
+function readRawBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        reject(Object.assign(new Error("Corpo grande demais."), { status: 413 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
     });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
   });
 }
 
+async function readJsonBody(req) {
+  const raw = await readRawBody(req);
+  try { return raw ? JSON.parse(raw) : {}; } catch { return {}; }
+}
+
+// ---------------------------------------------------------------------------
+// Proxy de chat: a chave do Gemini é injetada aqui e nunca sai do servidor
+// ---------------------------------------------------------------------------
+
+async function proxyChatCompletions(req, res) {
+  if (!API_KEY) {
+    return sendJson(res, 503, {
+      error: { message: "Servidor sem a chave do Gemini (GEMINI_API_KEY). Configure na hospedagem." },
+    });
+  }
+  const raw = await readRawBody(req);
+  let payload;
+  try { payload = JSON.parse(raw || "{}"); } catch {
+    return sendJson(res, 400, { error: { message: "JSON inválido." } });
+  }
+  if (!Array.isArray(payload.messages) || payload.messages.length === 0) {
+    return sendJson(res, 400, { error: { message: "Informe as mensagens (messages)." } });
+  }
+  // O modelo pode vir do app; sem modelo, usa o padrão do servidor.
+  if (!payload.model) payload.model = MODEL;
+
+  const upstream = await fetch(BASE_URL + "/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + API_KEY,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (payload.stream === true && upstream.ok && upstream.body) {
+    // Streaming (SSE) repassado sem buffer, sem dependências.
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+    });
+    await new Promise((resolve, reject) => {
+      const stream = Readable.fromWeb(upstream.body);
+      stream.on("error", reject);
+      res.on("close", () => { stream.destroy(); resolve(); });
+      stream.pipe(res);
+      stream.on("end", resolve);
+    });
+    return 200;
+  }
+
+  const text = await upstream.text();
+  res.writeHead(upstream.status, {
+    "Content-Type": upstream.headers.get("content-type") || "application/json; charset=utf-8",
+  });
+  res.end(text);
+  return upstream.status;
+}
+
+async function proxyModels(res) {
+  if (!API_KEY) {
+    return sendJson(res, 503, {
+      error: { message: "Servidor sem a chave do Gemini (GEMINI_API_KEY). Configure na hospedagem." },
+    });
+  }
+  const upstream = await fetch(BASE_URL + "/models", {
+    headers: { Authorization: "Bearer " + API_KEY },
+  });
+  const text = await upstream.text();
+  res.writeHead(upstream.status, {
+    "Content-Type": upstream.headers.get("content-type") || "application/json; charset=utf-8",
+  });
+  res.end(text);
+  return upstream.status;
+}
+
+// ---------------------------------------------------------------------------
+// API REST
+// ---------------------------------------------------------------------------
+
 const server = createServer(async (req, res) => {
+  const startedAt = Date.now();
+  const ip = (req.headers["x-forwarded-for"] || req.socket.remoteAddress || "?")
+    .toString().split(",")[0].trim();
   const url = new URL(req.url, "http://localhost");
   const path = url.pathname;
+  let status = 500;
+  try {
+    status = await handle(req, res, path, ip);
+  } catch (error) {
+    status = error.status || 500;
+    if (!res.headersSent) {
+      sendJson(res, status, { error: { message: "Erro no servidor: " + error.message } });
+    } else {
+      res.end();
+    }
+  } finally {
+    logOperation(req.method, path, status, startedAt, ip);
+  }
+});
 
+async function handle(req, res, path, ip) {
+  // Saúde pública mínima (para o Render e para testar se acordou):
+  // não expõe segredo algum.
   if (req.method === "GET" && path === "/health") {
     return sendJson(res, 200, {
       ok: true,
       service: "bbs-ia-backend",
       model: MODEL,
       hasApiKey: Boolean(API_KEY),
+      hasAccessToken: Boolean(ACCESS_TOKEN),
       missions: Object.keys(store.missions).length,
     });
   }
+
+  // Daqui em diante: só com o token pessoal do Bruno.
+  if (!isAuthorized(req)) {
+    return sendJson(res, 401, {
+      error: { message: "Não autorizado: token pessoal ausente ou inválido." },
+    });
+  }
+  const isChat = req.method === "POST" && path === "/v1/chat/completions";
+  if (rateLimited(ip, isChat ? "chat" : "geral")) {
+    return sendJson(res, 429, {
+      error: { message: "Muitas requisições. Aguarde um minuto e tente novamente." },
+    });
+  }
+
+  if (isChat) return proxyChatCompletions(req, res);
+  if (req.method === "GET" && path === "/v1/models") return proxyModels(res);
 
   if (req.method === "GET" && path === "/missions") {
     return sendJson(res, 200, { missions: Object.values(store.missions) });
   }
 
   if (req.method === "POST" && path === "/missions") {
-    const body = await readBody(req);
+    const body = await readJsonBody(req);
     const objective = String(body.objective || "").trim();
     if (!objective) return sendJson(res, 400, { error: "Informe o objetivo da missão." });
     const id = "srv-" + Date.now();
@@ -399,7 +574,7 @@ const server = createServer(async (req, res) => {
   const syncMatch = path.match(/^\/missions\/([^/]+)\/sync$/);
   if (req.method === "POST" && syncMatch) {
     // Espelho vindo do aplicativo Android (estado local -> servidor).
-    const body = await readBody(req);
+    const body = await readJsonBody(req);
     const id = "app-" + decodeURIComponent(syncMatch[1]);
     const existing = store.missions[id] || {};
     store.missions[id] = {
@@ -447,10 +622,12 @@ const server = createServer(async (req, res) => {
   }
 
   return sendJson(res, 404, { error: "Rota não encontrada." });
-});
+}
 
 server.listen(PORT, () => {
-  console.log("BBS IA backend ouvindo na porta " + PORT);
+  console.log("BBS IA backend ouvindo na porta " + PORT +
+    " (chave do Gemini: " + (API_KEY ? "configurada" : "AUSENTE") +
+    "; token pessoal: " + (ACCESS_TOKEN ? "configurado" : "AUSENTE") + ")");
   // Retoma missões pendentes após reinício.
   for (const mission of Object.values(store.missions)) {
     if (mission.status === "pendente" && mission.source !== "android") {
