@@ -6,7 +6,9 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -27,10 +29,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bbs.ai.ui.ChatViewModel
 import com.bbs.ai.ui.screens.ChatScreen
 import com.bbs.ai.ui.screens.ConversationsScreen
+import com.bbs.ai.ui.screens.PermissionsScreen
 import com.bbs.ai.ui.screens.SettingsScreen
+import com.bbs.ai.ui.screens.TasksScreen
 import com.bbs.ai.ui.theme.BbsAiTheme
 
-private enum class Screen { CHAT, CONVERSATIONS, SETTINGS }
+private enum class Screen { CHAT, CONVERSATIONS, TASKS, PERMISSIONS, SETTINGS }
 
 @OptIn(ExperimentalMaterial3Api::class)
 class MainActivity : ComponentActivity() {
@@ -42,9 +46,14 @@ class MainActivity : ComponentActivity() {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 return ChatViewModel(
-                    app.chatRepository,
-                    app.settingsRepository,
-                    app.apiClient
+                    chatRepository = app.chatRepository,
+                    taskRepository = app.taskRepository,
+                    memoryProvider = app.memoryProvider,
+                    settingsRepository = app.settingsRepository,
+                    apiClient = app.apiClient,
+                    agentEngine = app.agentEngine,
+                    voiceManager = app.voiceManager,
+                    accessibilityEnabled = { app.isAccessibilityEnabled() }
                 ) as T
             }
         }
@@ -52,16 +61,13 @@ class MainActivity : ComponentActivity() {
             BbsAiTheme {
                 val viewModel: ChatViewModel = viewModel(factory = factory)
                 var screen by remember { mutableStateOf(Screen.CHAT) }
-                val messages by viewModel.messages.collectAsState()
-                val isLoading by viewModel.isLoading.collectAsState()
-                val error by viewModel.error.collectAsState()
                 val conversations by viewModel.conversations.collectAsState()
                 val settings by viewModel.settings.collectAsState()
 
                 Scaffold(
                     topBar = {
                         TopAppBar(
-                            title = { Text("BBS AI") },
+                            title = { Text("BBS IA") },
                             actions = {
                                 IconButton(onClick = {
                                     viewModel.newChat()
@@ -70,7 +76,16 @@ class MainActivity : ComponentActivity() {
                                     Icon(Icons.Default.Add, contentDescription = "Nova conversa")
                                 }
                                 IconButton(onClick = { screen = Screen.CONVERSATIONS }) {
-                                    Icon(Icons.Default.List, contentDescription = "Conversas")
+                                    Icon(Icons.Default.Forum, contentDescription = "Conversas")
+                                }
+                                IconButton(onClick = { screen = Screen.TASKS }) {
+                                    Icon(Icons.Default.Checklist, contentDescription = "Tarefas")
+                                }
+                                IconButton(onClick = { screen = Screen.PERMISSIONS }) {
+                                    Icon(
+                                        Icons.Default.AdminPanelSettings,
+                                        contentDescription = "Permissões"
+                                    )
                                 }
                                 IconButton(onClick = { screen = Screen.SETTINGS }) {
                                     Icon(Icons.Default.Settings, contentDescription = "Configurações")
@@ -81,13 +96,7 @@ class MainActivity : ComponentActivity() {
                 ) { padding ->
                     Surface(modifier = Modifier.padding(padding)) {
                         when (screen) {
-                            Screen.CHAT -> ChatScreen(
-                                messages = messages,
-                                isLoading = isLoading,
-                                error = error,
-                                onSend = { viewModel.sendMessage(it) },
-                                onClearError = { viewModel.clearError() }
-                            )
+                            Screen.CHAT -> ChatScreen(viewModel)
                             Screen.CONVERSATIONS -> ConversationsScreen(
                                 conversations = conversations,
                                 onSelect = { id ->
@@ -99,6 +108,10 @@ class MainActivity : ComponentActivity() {
                                     viewModel.newChat()
                                     screen = Screen.CHAT
                                 }
+                            )
+                            Screen.TASKS -> TasksScreen(viewModel)
+                            Screen.PERMISSIONS -> PermissionsScreen(
+                                onOpenSettings = { screen = Screen.SETTINGS }
                             )
                             Screen.SETTINGS -> SettingsScreen(
                                 settings = settings,
