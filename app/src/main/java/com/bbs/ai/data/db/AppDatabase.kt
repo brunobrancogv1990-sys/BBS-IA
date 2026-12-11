@@ -376,6 +376,124 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
+
+// ---------------------------------------------------------------------------
+// Judicial (v4): processos públicos monitorados (DataJud/CNJ).
+// ---------------------------------------------------------------------------
+
+@Entity(tableName = "monitored_processes", indices = [Index(value = ["numero"], unique = true)])
+data class MonitoredProcessEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** Número CNJ só com dígitos (20). */
+    val numero: String,
+    val tribunalAlias: String,
+    val tribunalNome: String,
+    val apelido: String,
+    /** Assinatura da última movimentação conhecida (data|nome). */
+    val ultimaMovimentacao: String,
+    val ultimoResumo: String,
+    val ativo: Boolean,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val lastCheckedAt: Long?
+)
+
+@Dao
+interface MonitoredProcessDao {
+    @Query("SELECT * FROM monitored_processes ORDER BY updatedAt DESC")
+    fun observeAll(): Flow<List<MonitoredProcessEntity>>
+
+    @Query("SELECT * FROM monitored_processes WHERE ativo = 1 ORDER BY updatedAt DESC")
+    suspend fun active(): List<MonitoredProcessEntity>
+
+    @Query("SELECT * FROM monitored_processes WHERE numero = :numero LIMIT 1")
+    suspend fun byNumero(numero: String): MonitoredProcessEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(process: MonitoredProcessEntity): Long
+
+    @Query(
+        "UPDATE monitored_processes SET ultimaMovimentacao = :assinatura, " +
+            "ultimoResumo = :resumo, updatedAt = :updatedAt, lastCheckedAt = :checkedAt " +
+            "WHERE id = :id"
+    )
+    suspend fun updateCheck(
+        id: Long, assinatura: String, resumo: String, updatedAt: Long, checkedAt: Long
+    )
+
+    @Query("UPDATE monitored_processes SET ativo = :ativo, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun setAtivo(id: Long, ativo: Boolean, updatedAt: Long)
+
+    @Query("DELETE FROM monitored_processes WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}
+
+// ---------------------------------------------------------------------------
+// Aprendizado (v4): resultado de missões/delegações/tarefas + lições.
+// ---------------------------------------------------------------------------
+
+@Entity(tableName = "learning_records")
+data class LearningRecordEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** missao/delegacao/tarefa/chat. */
+    val origem: String,
+    val titulo: String,
+    /** sucesso/falha/parcial. */
+    val resultado: String,
+    val motivo: String,
+    val licao: String,
+    val createdAt: Long
+)
+
+@Dao
+interface LearningDao {
+    @Insert
+    suspend fun insert(record: LearningRecordEntity): Long
+
+    @Query("SELECT * FROM learning_records ORDER BY createdAt DESC LIMIT :limit")
+    fun observeRecent(limit: Int): Flow<List<LearningRecordEntity>>
+
+    @Query("SELECT * FROM learning_records ORDER BY createdAt DESC LIMIT :limit")
+    suspend fun recent(limit: Int): List<LearningRecordEntity>
+}
+
+/**
+ * Migração 3 → 4: processos judiciais monitorados e registros de
+ * aprendizado, sem apagar nada do que já existe.
+ */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `monitored_processes` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`numero` TEXT NOT NULL, " +
+                "`tribunalAlias` TEXT NOT NULL, " +
+                "`tribunalNome` TEXT NOT NULL, " +
+                "`apelido` TEXT NOT NULL, " +
+                "`ultimaMovimentacao` TEXT NOT NULL, " +
+                "`ultimoResumo` TEXT NOT NULL, " +
+                "`ativo` INTEGER NOT NULL, " +
+                "`createdAt` INTEGER NOT NULL, " +
+                "`updatedAt` INTEGER NOT NULL, " +
+                "`lastCheckedAt` INTEGER)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_monitored_processes_numero` " +
+                "ON `monitored_processes` (`numero`)"
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `learning_records` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`origem` TEXT NOT NULL, " +
+                "`titulo` TEXT NOT NULL, " +
+                "`resultado` TEXT NOT NULL, " +
+                "`motivo` TEXT NOT NULL, " +
+                "`licao` TEXT NOT NULL, " +
+                "`createdAt` INTEGER NOT NULL)"
+        )
+    }
+}
+
 @Database(
     entities = [
         ConversationEntity::class,
@@ -384,9 +502,11 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         TaskEntity::class,
         ExecutionLogEntity::class,
         MissionEntity::class,
-        MissionStepEntity::class
+        MissionStepEntity::class,
+        MonitoredProcessEntity::class,
+        LearningRecordEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -397,4 +517,6 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun executionLogDao(): ExecutionLogDao
     abstract fun missionDao(): MissionDao
     abstract fun missionStepDao(): MissionStepDao
+    abstract fun monitoredProcessDao(): MonitoredProcessDao
+    abstract fun learningDao(): LearningDao
 }
