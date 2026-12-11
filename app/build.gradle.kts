@@ -13,17 +13,13 @@ android {
         applicationId = "com.bbs.ai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "3.0.0"
+        versionCode = 4
+        versionName = "4.0.0"
 
-        // Chave Groq pré-configurada (opcional): vem da variável de
-        // ambiente BBS_GROQ_API_KEY (segredo do GitHub Actions) ou da
-        // propriedade Gradle bbsGroqApiKey. No código-fonte fica vazia;
-        // o Bruno pode trocar a chave nas Configurações do aplicativo.
-        val groqKey = (System.getenv("BBS_GROQ_API_KEY")
-            ?: (project.findProperty("bbsGroqApiKey") as String?)
-            ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
-        buildConfigField("String", "GROQ_API_KEY", "\"$groqKey\"")
+        // NENHUMA chave de API entra no APK (exigência final do Bruno):
+        // a chave do Gemini fica somente no servidor (backend). O app
+        // conversa com o servidor usando um token pessoal, ou com uma
+        // chave que o próprio Bruno colar nas Configurações.
     }
 
     buildTypes {
@@ -47,7 +43,6 @@ android {
 
     buildFeatures {
         compose = true
-        buildConfig = true
     }
 }
 
