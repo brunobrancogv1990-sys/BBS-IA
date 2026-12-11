@@ -1,13 +1,20 @@
 package com.bbs.ai
 
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -28,26 +35,44 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bbs.ai.ui.ChatViewModel
 import com.bbs.ai.ui.screens.ChatScreen
+import com.bbs.ai.domain.missions.ExecutionContext
 import com.bbs.ai.ui.screens.ConversationsScreen
+import com.bbs.ai.ui.screens.MissionsScreen
+import com.bbs.ai.ui.screens.RideScreen
 import com.bbs.ai.ui.screens.PermissionsScreen
 import com.bbs.ai.ui.screens.SettingsScreen
 import com.bbs.ai.ui.screens.TasksScreen
 import com.bbs.ai.ui.theme.BbsAiTheme
 
-private enum class Screen { CHAT, CONVERSATIONS, TASKS, PERMISSIONS, SETTINGS }
+private enum class Screen { CHAT, CONVERSATIONS, TASKS, MISSIONS, RIDE, PERMISSIONS, SETTINGS }
 
 @OptIn(ExperimentalMaterial3Api::class)
 class MainActivity : ComponentActivity() {
 
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* resultado visível na tela de Permissões */ }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ExecutionContext.registerActivity(this)
+        // Notificações das missões (Android 13+ pede na hora).
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(
+                this, Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         val app = application as BbsAiApp
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 return ChatViewModel(
+                    appContext = app.applicationContext,
                     chatRepository = app.chatRepository,
                     taskRepository = app.taskRepository,
+                    missionRepository = app.missionRepository,
                     memoryProvider = app.memoryProvider,
                     settingsRepository = app.settingsRepository,
                     apiClient = app.apiClient,
@@ -81,6 +106,18 @@ class MainActivity : ComponentActivity() {
                                 IconButton(onClick = { screen = Screen.TASKS }) {
                                     Icon(Icons.Default.Checklist, contentDescription = "Tarefas")
                                 }
+                                IconButton(onClick = { screen = Screen.MISSIONS }) {
+                                    Icon(
+                                        Icons.Default.RocketLaunch,
+                                        contentDescription = "Missões em segundo plano"
+                                    )
+                                }
+                                IconButton(onClick = { screen = Screen.RIDE }) {
+                                    Icon(
+                                        Icons.Default.DirectionsCar,
+                                        contentDescription = "Analisar corrida"
+                                    )
+                                }
                                 IconButton(onClick = { screen = Screen.PERMISSIONS }) {
                                     Icon(
                                         Icons.Default.AdminPanelSettings,
@@ -110,6 +147,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                             Screen.TASKS -> TasksScreen(viewModel)
+                            Screen.MISSIONS -> MissionsScreen(viewModel)
+                            Screen.RIDE -> RideScreen()
                             Screen.PERMISSIONS -> PermissionsScreen(
                                 onOpenSettings = { screen = Screen.SETTINGS }
                             )
@@ -123,5 +162,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ExecutionContext.registerActivity(this)
+    }
+
+    override fun onDestroy() {
+        ExecutionContext.unregisterActivity(this)
+        super.onDestroy()
     }
 }
