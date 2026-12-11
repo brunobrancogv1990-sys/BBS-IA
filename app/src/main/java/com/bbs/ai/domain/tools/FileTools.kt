@@ -41,6 +41,40 @@ class FileWorkspace(context: Context) {
         }
         return file
     }
+
+    /** Subpasta da área de trabalho (imagens, vídeos, projetos...). */
+    fun subdir(name: String): File {
+        require(name.isNotBlank() && !name.contains('/') && !name.contains("..")) {
+            "Subpasta inválida."
+        }
+        return File(root, name).apply { mkdirs() }
+    }
+
+    /**
+     * Resolve um caminho relativo com subpastas (ex.: projetos/loja/index.html)
+     * garantindo que continua dentro da área segura do aplicativo.
+     */
+    fun resolvePath(relativePath: String): File {
+        val clean = relativePath.trim().replace('\\', '/').trimStart('/')
+        require(clean.isNotBlank()) { "Informe o caminho do arquivo." }
+        require(!clean.split('/').any { it == ".." || it.isBlank() }) {
+            "Caminho inválido: não use ".." nem trechos vazios."
+        }
+        val file = File(root, clean)
+        require(file.canonicalPath.startsWith(root.canonicalPath)) {
+            "Caminho fora da pasta de trabalho não é permitido."
+        }
+        return file
+    }
+
+    /** Todos os arquivos da área de trabalho, inclusive subpastas. */
+    fun listAll(): List<File> =
+        root.walkTopDown().filter { it.isFile }.toList()
+            .sortedByDescending { it.lastModified() }
+
+    /** Caminho relativo à área de trabalho (para mostrar ao Bruno/modelo). */
+    fun relativePath(file: File): String =
+        file.canonicalPath.removePrefix(root.canonicalPath).trimStart('/')
 }
 
 class ListFilesTool(private val workspace: FileWorkspace) : AiTool {
@@ -333,10 +367,16 @@ class ShareFileTool(
     override fun describeAction(arguments: JSONObject): String =
         "Compartilhar o arquivo \"${arguments.optString("nome")}\" (você escolhe para onde enviar)."
 
-    override suspend fun execute(arguments: JSONObject): ToolResult =
-        withContext(Dispatchers.Main) {
+    override suspend fun execute(arguments: JSONObject): ToolResult {
+        if (com.bbs.ai.domain.missions.ExecutionContext.backgroundMode) {
+            throw com.bbs.ai.domain.missions.MissionPauseException(
+                "Compartilhar precisa de você escolhendo o destino na tela. " +
+                    "A missão pausou aqui; o conteúdo já preparado está salvo."
+            )
+        }
+        return withContext(Dispatchers.Main) {
             val file = try {
-                workspace.resolve(arguments.requireString("nome"))
+                workspace.resolvePath(arguments.requireString("nome"))
             } catch (e: IllegalArgumentException) {
                 return@withContext ToolResult.error(e.message ?: "Nome inválido.")
             }
@@ -351,7 +391,14 @@ class ShareFileTool(
                 )
                 val mime = when (file.extension.lowercase()) {
                     "pdf" -> "application/pdf"
-                    "md", "txt" -> "text/plain"
+                    "md", "txt", "csv" -> "text/plain"
+                    "png" -> "image/png"
+                    "jpg", "jpeg" -> "image/jpeg"
+                    "mp4" -> "video/mp4"
+                    "wav" -> "audio/wav"
+                    "zip" -> "application/zip"
+                    "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                     else -> "*/*"
                 }
                 val intent = Intent(Intent.ACTION_SEND).apply {
@@ -370,6 +417,7 @@ class ShareFileTool(
                 ToolResult.error("Não consegui abrir o compartilhamento: ${e.message}")
             }
         }
+    }
 }
 
 fun formatSize(bytes: Long): String = when {

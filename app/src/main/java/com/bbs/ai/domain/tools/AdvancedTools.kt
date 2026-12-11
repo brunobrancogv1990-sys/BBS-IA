@@ -261,13 +261,13 @@ class CaptureAndAnalyzeScreenTool(
         if (settings.effectiveApiKey.isBlank()) {
             return ToolResult.error(
                 "Capturei a tela (salva em capturas/${file.name}), mas não há " +
-                    "chave de API configurada para analisar a imagem."
+                    "servidor nem chave configurados para analisar a imagem."
             )
         }
         val base64 = CaptureConsentActivity.fileToBase64(file)
         return try {
             val answer = apiClient.chat(
-                baseUrl = settings.baseUrl,
+                baseUrl = settings.effectiveBaseUrl,
                 apiKey = settings.effectiveApiKey,
                 model = settings.visionModel,
                 messages = listOf(
