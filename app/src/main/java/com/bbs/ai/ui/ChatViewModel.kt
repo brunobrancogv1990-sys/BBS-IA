@@ -1,5 +1,6 @@
 package com.bbs.ai.ui
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bbs.ai.data.ConversationContext
@@ -9,13 +10,35 @@ import com.bbs.ai.data.api.ChatCompletionsClient
 import com.bbs.ai.data.memory.RoomMemoryProvider
 import com.bbs.ai.data.prefs.AiSettings
 import com.bbs.ai.data.prefs.SettingsRepository
+import com.bbs.ai.data.judicial.DataJudClient
+import com.bbs.ai.data.offline.ConnectivityMonitor
 import com.bbs.ai.data.repository.ChatRepository
+import com.bbs.ai.data.repository.JudicialRepository
+import com.bbs.ai.data.repository.LearningRepository
+import com.bbs.ai.data.repository.MissionRepository
 import com.bbs.ai.data.repository.TaskRepository
+import com.bbs.ai.domain.judicial.AVISO_HOMONIMOS
+import com.bbs.ai.domain.judicial.CnjNumber
+import com.bbs.ai.domain.judicial.queryPorNome
+import com.bbs.ai.domain.judicial.queryPorNumero
+import com.bbs.ai.domain.judicial.relatorioProcesso
+import com.bbs.ai.domain.judicial.tribunalDoNumero
+import com.bbs.ai.domain.learning.LearningRecord
+import com.bbs.ai.domain.learning.learningStatsText
+import com.bbs.ai.domain.learning.computeLearningStats
+import com.bbs.ai.domain.model.MonitoredProcess
+import com.bbs.ai.missions.JudicialMonitorScheduler
+import java.io.File
 import com.bbs.ai.domain.agents.AgentEngine
 import com.bbs.ai.domain.agents.AgentEvent
 import com.bbs.ai.domain.agents.ConfirmationDecision
 import com.bbs.ai.domain.agents.SystemPrompt
+import com.bbs.ai.domain.missions.MissionStatus
+import com.bbs.ai.domain.missions.wantsBackgroundMission
 import com.bbs.ai.domain.model.AgentTask
+import com.bbs.ai.domain.model.Mission
+import com.bbs.ai.domain.model.MissionStep
+import com.bbs.ai.missions.MissionScheduler
 import com.bbs.ai.domain.model.ChatMessage
 import com.bbs.ai.domain.model.Conversation
 import com.bbs.ai.domain.model.Role
@@ -52,8 +75,12 @@ data class PendingConfirmation(
 )
 
 class ChatViewModel(
+    private val appContext: Context,
     private val chatRepository: ChatRepository,
     private val taskRepository: TaskRepository,
+    private val missionRepository: MissionRepository,
+    private val judicialRepository: JudicialRepository,
+    private val learningRepository: LearningRepository,
     private val memoryProvider: RoomMemoryProvider,
     private val settingsRepository: SettingsRepository,
     private val apiClient: ChatCompletionsClient,
@@ -69,6 +96,28 @@ class ChatViewModel(
     val tasks: StateFlow<List<AgentTask>> =
         taskRepository.observeTasks()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val missions: StateFlow<List<Mission>> =
+        missionRepository.observeMissions()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val monitoredProcesses: StateFlow<List<MonitoredProcess>> =
+        judicialRepository.observeProcesses()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val learningRecords: StateFlow<List<LearningRecord>> =
+        learningRepository.observeRecent()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Resultado da busca judicial feita na tela Judicial. */
+    private val _judicialResult = MutableStateFlow<String?>(null)
+    val judicialResult = _judicialResult.asStateFlow()
+
+    private val _judicialBusy = MutableStateFlow(false)
+    val judicialBusy = _judicialBusy.asStateFlow()
+
+    /** Há internet agora? (modo offline/online) */
+    fun isOnline(): Boolean = ConnectivityMonitor.isOnline(appContext)
 
     private val _currentConversationId = MutableStateFlow<Long?>(null)
     val currentConversationId = _currentConversationId.asStateFlow()
@@ -142,8 +191,8 @@ class ChatViewModel(
         return try {
             Result.success(
                 apiClient.chat(
-                    baseUrl = settings.baseUrl,
-                    apiKey = settings.apiKey,
+                    baseUrl = settings.effectiveBaseUrl,
+                    apiKey = settings.effectiveApiKey,
                     model = settings.model,
                     messages = listOf(ApiMessage("user", "Olá! Responda apenas: conexão ok."))
                 )
@@ -162,9 +211,23 @@ class ChatViewModel(
         val content = text.trim()
         if (content.isEmpty() || _isLoading.value) return
         val settings = _settings.value
-        if (settings == null || settings.apiKey.isBlank()) {
+        if (settings == null || settings.effectiveApiKey.isBlank()) {
             _error.value =
-                "Configure sua chave de API em Configurações para a BBS IA começar a trabalhar."
+                ("Para a BBS IA trabalhar, configure o servidor dela " +
+                    "(endereço + token) ou cole uma chave de API em Configurações. " +
+                    "A chave do Gemini fica guardada no servidor, nunca no aplicativo.")
+            return
+        }
+        // "Continue trabalhando mesmo se eu fechar o app" vira missão.
+        if (wantsBackgroundMission(content)) {
+            startMission(content)
+            return
+        }
+        // Sem internet: a ordem entra na fila como missão e retoma
+        // sozinha quando a conexão voltar (nada se perde).
+        if (!isOnline()) {
+            _error.value = ConnectivityMonitor.OFFLINE_NOTICE
+            startMission(content)
             return
         }
         runJob = viewModelScope.launch {
@@ -193,7 +256,9 @@ class ChatViewModel(
                     extraInstruction = settings.systemPrompt,
                     memories = memoryProvider.recent(limit = 20),
                     activeTasks = taskRepository.activeTasks(limit = 10),
-                    accessibilityEnabled = accessibilityEnabled()
+                    accessibilityEnabled = accessibilityEnabled(),
+                    teacherMode = settings.teacherMode,
+                    online = isOnline()
                 )
 
                 val reply = agentEngine.run(
@@ -350,6 +415,242 @@ class ChatViewModel(
     fun completeTask(id: Long) {
         viewModelScope.launch {
             taskRepository.updateTask(id, "concluida", "Marcada como concluída pelo Bruno.")
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Missões em segundo plano
+    // ------------------------------------------------------------------
+
+    fun observeMissionSteps(missionId: Long): kotlinx.coroutines.flow.Flow<List<MissionStep>> =
+        missionRepository.observeSteps(missionId)
+
+    /**
+     * Transforma a ordem numa missão persistente executada em segundo
+     * plano (continua com o aplicativo fechado) e avisa no chat.
+     */
+    fun startMission(text: String) {
+        val objective = text.trim()
+        if (objective.isEmpty()) return
+        val settings = _settings.value
+        if (settings == null || settings.effectiveApiKey.isBlank()) {
+            _error.value =
+                ("Para a BBS IA trabalhar, configure o servidor dela " +
+                    "(endereço + token) ou cole uma chave de API em Configurações. " +
+                    "A chave do Gemini fica guardada no servidor, nunca no aplicativo.")
+            return
+        }
+        viewModelScope.launch {
+            var conversationId = _currentConversationId.value
+            if (conversationId == null) {
+                conversationId = chatRepository.createConversation(objective)
+                _currentConversationId.value = conversationId
+                ConversationContext.currentId = conversationId
+                messagesJob?.cancel()
+                messagesJob = viewModelScope.launch {
+                    chatRepository.observeMessages(conversationId).collect {
+                        _messages.value = it
+                    }
+                }
+            }
+            chatRepository.addMessage(conversationId, Role.USER, objective)
+            val missionId = missionRepository.createMission(objective, conversationId)
+            MissionScheduler.enqueue(appContext, missionId)
+            chatRepository.addMessage(
+                conversationId,
+                Role.ASSISTANT,
+                "Missão #$missionId criada e trabalhando em segundo plano. " +
+                    "Você pode fechar o aplicativo: as etapas que não dependem " +
+                    "da tela continuam, e eu aviso por notificação o progresso, " +
+                    "a conclusão ou se precisar da sua autorização. " +
+                    "Acompanhe, pause ou cancele na tela de Missões (ícone de foguete)."
+            )
+        }
+    }
+
+    fun pauseMission(id: Long) {
+        viewModelScope.launch {
+            MissionScheduler.cancel(appContext, id)
+            missionRepository.updateState(
+                id, MissionStatus.PAUSADA,
+                "Pausada por você. O andamento está salvo; retome quando quiser."
+            )
+        }
+    }
+
+    fun resumeMission(id: Long) {
+        viewModelScope.launch {
+            missionRepository.updateState(
+                id, MissionStatus.PENDENTE,
+                "Retomando do ponto salvo…"
+            )
+            MissionScheduler.enqueue(appContext, id)
+        }
+    }
+
+    fun cancelMission(id: Long) {
+        viewModelScope.launch {
+            MissionScheduler.cancel(appContext, id)
+            missionRepository.updateState(
+                id, MissionStatus.CANCELADA,
+                "Cancelada por você."
+            )
+        }
+    }
+
+    /** Bruno autoriza ou recusa a ação sensível pendente da missão. */
+    fun decideMissionAuthorization(id: Long, approved: Boolean) {
+        viewModelScope.launch {
+            missionRepository.decideAuthorization(id, approved)
+            missionRepository.updateState(
+                id, MissionStatus.PENDENTE,
+                if (approved) {
+                    "Autorização recebida; retomando a missão…"
+                } else {
+                    "Recusa registrada; a missão continua sem aquela ação."
+                }
+            )
+            MissionScheduler.enqueue(appContext, id)
+        }
+    }
+
+    fun deleteMission(id: Long) {
+        viewModelScope.launch {
+            MissionScheduler.cancel(appContext, id)
+            missionRepository.deleteMission(id)
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Judicial (DataJud/CNJ)
+    // ------------------------------------------------------------------
+
+    /** Busca processo por número CNJ ou por nome+tribunal, na tela Judicial. */
+    fun searchProcess(numero: String, nome: String, tribunalAlias: String) {
+        if (_judicialBusy.value) return
+        viewModelScope.launch {
+            _judicialBusy.value = true
+            _judicialResult.value = null
+            try {
+                val settings = _settings.value ?: settingsRepository.load()
+                val client = DataJudClient()
+                _judicialResult.value = when {
+                    numero.isNotBlank() -> {
+                        val cnj = CnjNumber.parse(numero)
+                        if (cnj == null) {
+                            "Número inválido: o padrão CNJ tem 20 dígitos " +
+                                "(NNNNNNN-DD.AAAA.J.TR.OOOO)."
+                        } else {
+                            val tribunal = tribunalDoNumero(cnj)
+                            if (tribunal == null) {
+                                "Não identifiquei índice público do CNJ para este " +
+                                    "número. Use a consulta oficial do tribunal."
+                            } else {
+                                val found = client.search(
+                                    tribunal.alias,
+                                    queryPorNumero(cnj.digitos),
+                                    settings.datajudApiKey
+                                )
+                                if (found.isEmpty()) {
+                                    "Processo ${cnj.formatado} não encontrado na " +
+                                        "base pública do CNJ (${tribunal.nome}). " +
+                                        "Pode ser sigiloso, recente ou número errado; " +
+                                        "não prova que não existe."
+                                } else {
+                                    found.joinToString("\n\n---\n\n") {
+                                        relatorioProcesso(it, tribunal.nome)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    nome.isNotBlank() && tribunalAlias.isNotBlank() -> {
+                        val found = client.search(
+                            tribunalAlias.trim(),
+                            queryPorNome(nome.trim()),
+                            settings.datajudApiKey
+                        )
+                        if (found.isEmpty()) {
+                            "Nenhum processo público encontrado para \"$nome\" " +
+                                "em $tribunalAlias. A base nem sempre traz nomes " +
+                                "das partes; isso não prova que não existe.\n\n" +
+                                AVISO_HOMONIMOS
+                        } else {
+                            "Encontrados ${found.size} processo(s):\n\n" +
+                                found.take(10).joinToString("\n\n---\n\n") {
+                                    relatorioProcesso(it, tribunalAlias)
+                                } + "\n\n" + AVISO_HOMONIMOS
+                        }
+                    }
+                    else -> "Informe o número CNJ ou o nome + tribunal " +
+                        "(ex.: api_publica_tjes para o TJ do Espírito Santo)."
+                }
+            } catch (e: Exception) {
+                _judicialResult.value =
+                    "Falha na consulta: ${e.message ?: "erro inesperado"}"
+            } finally {
+                _judicialBusy.value = false
+            }
+        }
+    }
+
+    fun startMonitoringProcess(numero: String, apelido: String) {
+        viewModelScope.launch {
+            _judicialBusy.value = true
+            try {
+                val settings = _settings.value ?: settingsRepository.load()
+                val process = judicialRepository.startMonitoring(
+                    numero, apelido, settings.datajudApiKey
+                )
+                JudicialMonitorScheduler.schedule(appContext)
+                _judicialResult.value =
+                    "Monitoramento ativo: \"${process.apelido}\" " +
+                        "(${process.tribunalNome}). Aviso por notificação " +
+                        "quando houver movimentação nova.\n\n" +
+                        process.ultimoResumo
+            } catch (e: Exception) {
+                _judicialResult.value =
+                    "Não consegui monitorar: ${e.message ?: "erro inesperado"}"
+            } finally {
+                _judicialBusy.value = false
+            }
+        }
+    }
+
+    fun toggleProcessMonitoring(id: Long, ativo: Boolean) {
+        viewModelScope.launch { judicialRepository.setAtivo(id, ativo) }
+    }
+
+    fun deleteMonitoredProcess(id: Long) {
+        viewModelScope.launch { judicialRepository.delete(id) }
+    }
+
+    /** Estatísticas de aprendizado para a tela de Missões. */
+    fun learningSummary(records: List<LearningRecord>): String =
+        learningStatsText(computeLearningStats(records))
+
+    // ------------------------------------------------------------------
+    // Central de arquivos
+    // ------------------------------------------------------------------
+
+    /** Arquivos da pasta de trabalho (com subpastas), mais recentes primeiro. */
+    fun listWorkspaceFiles(): List<File> {
+        val root = File(appContext.filesDir, "bbs_ia")
+        if (!root.exists()) return emptyList()
+        return root.walkTopDown().filter { it.isFile }.toList()
+            .sortedByDescending { it.lastModified() }
+    }
+
+    fun workspaceRelativePath(file: File): String {
+        val root = File(appContext.filesDir, "bbs_ia")
+        return file.canonicalPath.removePrefix(root.canonicalPath).trimStart('/')
+    }
+
+    fun deleteWorkspaceFile(file: File) {
+        try {
+            file.delete()
+        } catch (e: Exception) {
+            // A tela recarrega a lista; falha aparece como arquivo presente.
         }
     }
 }
