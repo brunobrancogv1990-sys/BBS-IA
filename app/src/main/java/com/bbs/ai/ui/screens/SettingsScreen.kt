@@ -130,7 +130,7 @@ fun SettingsScreen(
             value = model,
             onValueChange = { model = it },
             label = { Text("Modelo") },
-            placeholder = { Text("Ex.: gemini-2.5-flash") },
+            placeholder = { Text("Ex.: gemini-3.5-flash-lite") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
@@ -164,7 +164,7 @@ fun SettingsScreen(
             value = visionModel,
             onValueChange = { visionModel = it },
             label = { Text("Modelo de visão (analisar tela)") },
-            placeholder = { Text("Ex.: gemini-2.5-flash") },
+            placeholder = { Text("Ex.: gemini-3.5-flash-lite") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
