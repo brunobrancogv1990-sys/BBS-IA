@@ -35,7 +35,9 @@ const BASE_URL = (process.env.BBS_AI_BASE_URL ||
 const MODEL = process.env.BBS_AI_MODEL || "gemini-2.5-flash";
 const API_KEY = process.env.GEMINI_API_KEY || process.env.BBS_AI_API_KEY || "";
 const ACCESS_TOKEN = process.env.BBS_ACCESS_TOKEN || "";
-const DATA_FILE = process.env.BBS_DATA_FILE || new URL("./data.json", import.meta.url).pathname;
+const DATA_FILE = process.env.BBS_DATA_FILE ||
+  (process.env.VERCEL ? "/tmp/bbs-ia-data.json"
+    : new URL("./data.json", import.meta.url).pathname);
 const MAX_BODY_BYTES = 12 * 1024 * 1024; // imagens de visão em base64
 
 // ---------------------------------------------------------------------------
@@ -99,7 +101,12 @@ const store = loadStore();
 function saveStore() {
   // Gravação imediata: se o servidor cair, nenhuma etapa se perde
   // (dentro dos limites do disco efêmero do plano gratuito).
-  writeFileSync(DATA_FILE, JSON.stringify(store, null, 2));
+  try {
+    writeFileSync(DATA_FILE, JSON.stringify(store, null, 2));
+  } catch {
+    // Hospedagem serverless (Vercel): disco efêmero/somente leitura.
+    // O estado vive na instância; a memória principal fica no celular.
+  }
 }
 
 // Retomada: missão que estava executando quando o servidor parou
@@ -495,12 +502,13 @@ async function proxyModels(res) {
 // API REST
 // ---------------------------------------------------------------------------
 
-const server = createServer(async (req, res) => {
+async function requestHandler(req, res) {
   const startedAt = Date.now();
-  const ip = (req.headers["x-forwarded-for"] || req.socket.remoteAddress || "?")
+  const ip = (req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "?")
     .toString().split(",")[0].trim();
   const url = new URL(req.url, "http://localhost");
-  const path = url.pathname;
+  // Na Vercel, o rewrite entrega a rota original em ?__path=/rota.
+  const path = url.searchParams.get("__path") || url.pathname;
   let status = 500;
   try {
     status = await handle(req, res, path, ip);
@@ -514,7 +522,10 @@ const server = createServer(async (req, res) => {
   } finally {
     logOperation(req.method, path, status, startedAt, ip);
   }
-});
+}
+
+// Vercel (serverless): a função em api/index.js usa este handler.
+export default requestHandler;
 
 async function handle(req, res, path, ip) {
   // Saúde pública mínima (para o Render e para testar se acordou):
@@ -624,14 +635,16 @@ async function handle(req, res, path, ip) {
   return sendJson(res, 404, { error: "Rota não encontrada." });
 }
 
-server.listen(PORT, () => {
-  console.log("BBS IA backend ouvindo na porta " + PORT +
+if (!process.env.VERCEL) {
+  createServer(requestHandler).listen(PORT, () => {
+    console.log("BBS IA backend ouvindo na porta " + PORT +
     " (chave do Gemini: " + (API_KEY ? "configurada" : "AUSENTE") +
-    "; token pessoal: " + (ACCESS_TOKEN ? "configurado" : "AUSENTE") + ")");
-  // Retoma missões pendentes após reinício.
-  for (const mission of Object.values(store.missions)) {
-    if (mission.status === "pendente" && mission.source !== "android") {
-      enqueue(mission.id);
+      "; token pessoal: " + (ACCESS_TOKEN ? "configurado" : "AUSENTE") + ")");
+    // Retoma missões pendentes após reinício.
+    for (const mission of Object.values(store.missions)) {
+      if (mission.status === "pendente" && mission.source !== "android") {
+        enqueue(mission.id);
+      }
     }
-  }
-});
+  });
+}
