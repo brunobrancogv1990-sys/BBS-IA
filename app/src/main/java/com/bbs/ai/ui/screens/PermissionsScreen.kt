@@ -73,6 +73,19 @@ fun PermissionsScreen(onOpenSettings: () -> Unit) {
         ActivityResultContracts.RequestPermission()
     ) { refreshKey++ }
 
+    val notificationsGranted = remember(refreshKey) {
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            ContextCompat.checkSelfPermission(
+                context, Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { refreshKey++ }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -220,6 +233,131 @@ fun PermissionsScreen(onOpenSettings: () -> Unit) {
                     onClick = onOpenSettings,
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Configurar provedor e chave") }
+            }
+        }
+
+
+        // ---------------------------------------------------------------
+        // Notificações das missões
+        // ---------------------------------------------------------------
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "Notificações das missões",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Estado: " +
+                        if (notificationsGranted) "autorizadas." else "não autorizadas.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Avisam o progresso, a conclusão, problemas e pedidos " +
+                        "de autorização das missões em segundo plano. Enquanto uma " +
+                        "missão executa, uma notificação fixa mostra que a BBS IA " +
+                        "está trabalhando.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                if (!notificationsGranted) {
+                    Button(
+                        onClick = {
+                            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                                notificationLauncher.launch(
+                                    Manifest.permission.POST_NOTIFICATIONS
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Autorizar notificações") }
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------
+        // Segundo plano, bateria e Xiaomi/MIUI
+        // ---------------------------------------------------------------
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "Trabalhar com o aplicativo fechado",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "As missões continuam em segundo plano mesmo fechando " +
+                        "a tela do aplicativo, e retomam depois de reiniciar o " +
+                        "aparelho. Para o Xiaomi não interromper o trabalho:\n\n" +
+                        "1. Bateria: toque no botão abaixo, procure a BBS IA e " +
+                        "escolha \"Sem restrições\" (ou \"Não otimizar\").\n" +
+                        "2. Início automático: Configurações > Aplicativos > " +
+                        "BBS IA > Início automático > ligar.\n" +
+                        "3. Não limpe a BBS IA da tela de recentes com a " +
+                        "limpeza profunda da MIUI durante uma missão.\n\n" +
+                        "Limites honestos: se você fizer \"parada forçada\" do " +
+                        "aplicativo nas configurações, nada roda até abrir o " +
+                        "aplicativo de novo. Etapas de tela (navegador, captura, " +
+                        "compartilhar) precisam de você presente: a missão pausa " +
+                        "e avisa. Sem internet, a missão espera a conexão voltar.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = {
+                        try {
+                            context.startActivity(
+                                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } catch (e: Exception) {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.parse("package:${context.packageName}")
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Abrir configurações de bateria") }
+            }
+        }
+
+        // ---------------------------------------------------------------
+        // Captura de tela (visão)
+        // ---------------------------------------------------------------
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "Visão de tela (captura com autorização)",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Quando a BBS IA precisar enxergar a tela, o Android " +
+                        "mostra um pedido de autorização e você decide na hora. " +
+                        "Sem a sua autorização, nada é capturado. A imagem é " +
+                        "analisada pelo modelo de visão configurado e fica salva " +
+                        "na pasta do aplicativo.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
             }
         }
 

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VolumeUp
@@ -126,7 +127,8 @@ fun ChatScreen(viewModel: ChatViewModel) {
                         "“Pesquise na web e resuma as opções”\n" +
                         "“Crie um documento em PDF com este texto”\n" +
                         "“Abra o WhatsApp”\n" +
-                        "“Lembre que eu prefiro respostas curtas”",
+                        "“Lembre que eu prefiro respostas curtas”\n" +
+                        "“Pesquise isso e continue trabalhando mesmo se eu fechar o app”",
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
@@ -245,6 +247,32 @@ fun ChatScreen(viewModel: ChatViewModel) {
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Enviar")
                 }
+            }
+        }
+
+        // Missão em segundo plano: continua mesmo com o aplicativo fechado.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.End
+        ) {
+            TextButton(
+                onClick = {
+                    if (input.isNotBlank()) {
+                        viewModel.startMission(input)
+                        input = ""
+                    }
+                },
+                enabled = input.isNotBlank() && !isLoading
+            ) {
+                Icon(
+                    Icons.Default.RocketLaunch,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Missão em segundo plano")
             }
         }
     }

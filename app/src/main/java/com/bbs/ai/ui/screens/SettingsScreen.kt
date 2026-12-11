@@ -47,6 +47,21 @@ fun SettingsScreen(
         mutableStateOf(settings?.systemPrompt ?: AiSettings.DEFAULT_SYSTEM_PROMPT)
     }
     var voiceReplies by remember { mutableStateOf(settings?.voiceReplies ?: false) }
+    var visionModel by remember {
+        mutableStateOf(settings?.visionModel ?: AiSettings.DEFAULT_VISION_MODEL)
+    }
+    var teacherMode by remember { mutableStateOf(settings?.teacherMode ?: false) }
+    var maxMissionSteps by remember {
+        mutableStateOf((settings?.maxMissionSteps ?: AiSettings.DEFAULT_MAX_MISSION_STEPS).toString())
+    }
+    var maxMissionMinutes by remember {
+        mutableStateOf((settings?.maxMissionMinutes ?: AiSettings.DEFAULT_MAX_MISSION_MINUTES).toString())
+    }
+    var backendUrl by remember {
+        mutableStateOf(settings?.backendUrl ?: AiSettings.DEFAULT_BACKEND_URL)
+    }
+    var backendToken by remember { mutableStateOf(settings?.backendToken ?: "") }
+    var datajudApiKey by remember { mutableStateOf(settings?.datajudApiKey ?: "") }
     var showKey by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -60,6 +75,13 @@ fun SettingsScreen(
             apiKey = it.apiKey
             systemPrompt = it.systemPrompt
             voiceReplies = it.voiceReplies
+            visionModel = it.visionModel
+            teacherMode = it.teacherMode
+            maxMissionSteps = it.maxMissionSteps.toString()
+            maxMissionMinutes = it.maxMissionMinutes.toString()
+            backendUrl = it.backendUrl
+            backendToken = it.backendToken
+            datajudApiKey = it.datajudApiKey
         }
     }
 
@@ -67,8 +89,17 @@ fun SettingsScreen(
         baseUrl = baseUrl,
         model = model,
         apiKey = apiKey,
+        visionModel = visionModel,
         systemPrompt = systemPrompt,
-        voiceReplies = voiceReplies
+        voiceReplies = voiceReplies,
+        teacherMode = teacherMode,
+        maxMissionSteps = maxMissionSteps.toIntOrNull()
+            ?: AiSettings.DEFAULT_MAX_MISSION_STEPS,
+        maxMissionMinutes = maxMissionMinutes.toIntOrNull()
+            ?: AiSettings.DEFAULT_MAX_MISSION_MINUTES,
+        backendUrl = backendUrl,
+        backendToken = backendToken,
+        datajudApiKey = datajudApiKey
     )
 
     Column(
@@ -79,9 +110,10 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "Configure o cérebro da BBS IA: qualquer serviço compatível com o " +
-                "padrão OpenAI Chat Completions. Para executar tarefas de verdade, " +
-                "escolha um modelo com suporte a ferramentas (function calling).",
+            text = "O cérebro da BBS IA roda no servidor dela: a chave do " +
+                "Gemini fica guardada lá, nunca neste aplicativo. Configure " +
+                "abaixo o endereço do servidor e o seu token pessoal. A " +
+                "chave manual é só uma alternativa para quem não usa o servidor.",
             style = MaterialTheme.typography.bodyMedium
         )
 
@@ -89,7 +121,7 @@ fun SettingsScreen(
             value = baseUrl,
             onValueChange = { baseUrl = it },
             label = { Text("Endereço do provedor (base URL)") },
-            placeholder = { Text("Ex.: https://api.groq.com/openai/v1") },
+            placeholder = { Text("Ex.: https://generativelanguage.googleapis.com/v1beta/openai/") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
@@ -98,15 +130,15 @@ fun SettingsScreen(
             value = model,
             onValueChange = { model = it },
             label = { Text("Modelo") },
-            placeholder = { Text("Ex.: llama-3.3-70b-versatile") },
+            placeholder = { Text("Ex.: gemini-2.5-flash") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
         OutlinedTextField(
             value = apiKey,
             onValueChange = { apiKey = it },
-            label = { Text("Chave de API") },
-            placeholder = { Text("Cole aqui a sua chave de API") },
+            label = { Text("Chave de API manual (opcional)") },
+            placeholder = { Text("Só se não for usar o servidor da BBS IA") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             visualTransformation = if (showKey) {
@@ -119,6 +151,22 @@ fun SettingsScreen(
                     Text(if (showKey) "Ocultar" else "Mostrar")
                 }
             }
+        )
+        if (backendUrl.isNotBlank() && backendToken.isNotBlank()) {
+            Text(
+                text = "Servidor configurado: o chat e as missões usam o " +
+                    "servidor da BBS IA, onde a chave do Gemini fica guardada.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        OutlinedTextField(
+            value = visionModel,
+            onValueChange = { visionModel = it },
+            label = { Text("Modelo de visão (analisar tela)") },
+            placeholder = { Text("Ex.: gemini-2.5-flash") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
         )
         OutlinedTextField(
             value = systemPrompt,
@@ -149,6 +197,88 @@ fun SettingsScreen(
                 onCheckedChange = { voiceReplies = it }
             )
         }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Modo professora",
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                Text(
+                    text = "A BBS IA explica passo a passo, em linguagem simples, " +
+                        "enquanto executa — para você aprender junto.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            Switch(
+                checked = teacherMode,
+                onCheckedChange = { teacherMode = it }
+            )
+        }
+
+        Text(
+            text = "Limites das missões em segundo plano",
+            style = MaterialTheme.typography.titleMedium
+        )
+        OutlinedTextField(
+            value = maxMissionSteps,
+            onValueChange = { maxMissionSteps = it.filter { c -> c.isDigit() } },
+            label = { Text("Máximo de ações por missão") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+        )
+        OutlinedTextField(
+            value = maxMissionMinutes,
+            onValueChange = { maxMissionMinutes = it.filter { c -> c.isDigit() } },
+            label = { Text("Máximo de minutos por execução") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+        )
+        OutlinedTextField(
+            value = backendUrl,
+            onValueChange = { backendUrl = it },
+            label = { Text("Servidor da BBS IA") },
+            placeholder = { Text("Ex.: https://bbs-ia-backend.onrender.com") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+        )
+        OutlinedTextField(
+            value = backendToken,
+            onValueChange = { backendToken = it },
+            label = { Text("Token pessoal do servidor") },
+            placeholder = { Text("O token criado na implantação do servidor") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation()
+        )
+        OutlinedTextField(
+            value = datajudApiKey,
+            onValueChange = { datajudApiKey = it },
+            label = { Text("Chave DataJud/CNJ (opcional)") },
+            placeholder = { Text("Vazio = chave pública oficial do CNJ") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        Text(
+            text = "A consulta judicial usa a chave PÚBLICA oficial do CNJ " +
+                "(igual para todos). Só preencha se o CNJ trocar a chave e a " +
+                "consulta judicial parar de funcionar.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Text(
+            text = "Com servidor + token, o chat e as missões falam com o " +
+                "servidor (que tem a chave do Gemini) e o andamento é " +
+                "sincronizado. Sem servidor, é preciso colar uma chave " +
+                "manual acima; as missões rodam neste aparelho, em " +
+                "segundo plano.",
+            style = MaterialTheme.typography.bodySmall
+        )
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
@@ -182,7 +312,8 @@ fun SettingsScreen(
                         busy = false
                     }
                 },
-                enabled = !busy && apiKey.isNotBlank()
+                enabled = !busy && (apiKey.isNotBlank() ||
+                    (backendUrl.isNotBlank() && backendToken.isNotBlank()))
             ) { Text("Testar conexão") }
         }
 
@@ -191,9 +322,9 @@ fun SettingsScreen(
         Text(
             text = "Opções gratuitas ou baratas (crie a conta e pegue a chave no site " +
                 "do provedor):\n" +
-                "• Groq (grátis): https://api.groq.com/openai/v1\n" +
-                "• Google Gemini (grátis no AI Studio): " +
+                "• Google Gemini (grátis no AI Studio — padrão): " +
                 "https://generativelanguage.googleapis.com/v1beta/openai/\n" +
+                "• Groq (grátis): https://api.groq.com/openai/v1\n" +
                 "• OpenRouter (modelos :free): https://openrouter.ai/api/v1\n" +
                 "• Cerebras (grátis): https://api.cerebras.ai/v1\n" +
                 "• OpenAI (pago): https://api.openai.com/v1\n\n" +
@@ -203,9 +334,11 @@ fun SettingsScreen(
         )
 
         Text(
-            text = "Sua chave de API fica guardada apenas neste aparelho, criptografada. " +
-                "Ela só é enviada para o provedor que você configurou. " +
-                "Nunca coloque a chave no código nem compartilhe com ninguém.",
+            text = "A chave do Gemini fica somente no servidor — nunca neste " +
+                "aplicativo. O token do servidor e a chave manual (se você " +
+                "colar uma) ficam guardados apenas neste aparelho, " +
+                "criptografados, e só são enviados ao servidor/provedor " +
+                "configurado. Nunca compartilhe o token com ninguém.",
             style = MaterialTheme.typography.bodySmall
         )
     }
