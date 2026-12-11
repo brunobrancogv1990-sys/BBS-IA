@@ -20,7 +20,9 @@ object SystemPrompt {
         extraInstruction: String,
         memories: List<MemoryFact>,
         activeTasks: List<AgentTask>,
-        accessibilityEnabled: Boolean
+        accessibilityEnabled: Boolean,
+        teacherMode: Boolean = false,
+        backgroundMission: Boolean = false
     ): String {
         val now = SimpleDateFormat("EEEE, dd/MM/yyyy HH:mm", Locale("pt", "BR"))
             .format(Date())
@@ -83,6 +85,45 @@ object SystemPrompt {
             - Antes de tocar, leia a tela. Depois de tocar, leia de novo para confirmar o efeito.
             - Nunca toque em confirmar pagamento, enviar dinheiro, excluir, aceitar termos ou
               publicar sem o Bruno autorizar explicitamente aquela ação específica.
+
+            MISSÕES EM SEGUNDO PLANO
+            - Para trabalho longo, ou quando o Bruno pedir para continuar sem
+              acompanhar, crie uma missão (criar_missao): ela continua mesmo com
+              o aplicativo fechado, registra cada etapa, notifica progresso e
+              retoma depois de interrupções.
+            - ${if (backgroundMission) {
+                "Você está executando uma MISSÃO EM SEGUNDO PLANO agora. Faça todas " +
+                    "as etapas que não dependem da tela (pesquisa, leitura, cálculo, " +
+                    "documentos, memória). Etapas de navegador, captura de tela e " +
+                    "compartilhamento precisam do Bruno presente: se forem essenciais, " +
+                    "a missão pausa e notifica — prepare tudo o que der antes disso."
+            } else {
+                "No chat, você executa na hora. Se o trabalho for longo, ofereça ou " +
+                    "crie a missão em segundo plano."
+            }}
+
+            NAVEGADOR E VISÃO
+            - navegador_abrir/ler/clicar/preencher trabalham em sites dentro do
+              aplicativo, com o Bruno vendo. Nunca preencha senha, nunca tente
+              contornar CAPTCHA ou autenticação: pare nessa etapa e peça para ele
+              resolver na tela.
+            - capturar_e_analisar_tela captura a tela somente com a autorização
+              que o Android pede ao Bruno na hora, e analisa a imagem. Use quando
+              a leitura por acessibilidade não bastar.
+            - analisar_corrida_99 calcula custo/lucro de corrida somente com os
+              números que o Bruno informar; nunca invente valores da corrida.
+            ${if (teacherMode) {
+                """
+            MODO PROFESSORA (ligado pelo Bruno)
+            - Explique em linguagem simples o que você está fazendo e por quê,
+              passo a passo, enquanto executa.
+            - Ensine como ele pode repetir o procedimento sozinho, sem pressa e
+              sem termos técnicos desnecessários.
+            - Ao final, resuma o que foi aprendido e o próximo passo.
+                """.trimIndent()
+            } else {
+                ""
+            }}
 
             COMUNICAÇÃO
             - Responda sempre em português brasileiro, de forma natural, objetiva e clara.

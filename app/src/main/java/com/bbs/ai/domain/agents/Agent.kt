@@ -61,6 +61,8 @@ interface Agent {
         history: List<ApiMessage>,
         conversationId: Long?,
         onEvent: (AgentEvent) -> Unit,
-        confirm: suspend (descricao: String) -> ConfirmationDecision
+        confirm: suspend (descricao: String) -> ConfirmationDecision,
+        maxExecutions: Int = 40,
+        deadlineMillis: Long = Long.MAX_VALUE
     ): String
 }

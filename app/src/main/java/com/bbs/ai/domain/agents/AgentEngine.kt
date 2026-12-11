@@ -5,6 +5,7 @@ import com.bbs.ai.data.api.ApiMessage
 import com.bbs.ai.data.api.ChatCompletionsClient
 import com.bbs.ai.data.api.ToolDefinition
 import com.bbs.ai.data.prefs.AiSettings
+import com.bbs.ai.domain.missions.MissionPauseException
 import com.bbs.ai.domain.tools.AiTool
 import com.bbs.ai.domain.tools.ToolResult
 import kotlinx.coroutines.CancellationException
@@ -60,7 +61,9 @@ class AgentEngine(
         history: List<ApiMessage>,
         conversationId: Long?,
         onEvent: (AgentEvent) -> Unit,
-        confirm: suspend (descricao: String) -> ConfirmationDecision
+        confirm: suspend (descricao: String) -> ConfirmationDecision,
+        maxExecutions: Int,
+        deadlineMillis: Long
     ): String {
         val messages = mutableListOf<ApiMessage>()
         messages.add(ApiMessage("system", systemPrompt))
@@ -80,11 +83,22 @@ class AgentEngine(
 
         for (round in 1..MAX_TOOL_ROUNDS) {
             currentCoroutineContext().ensureActive()
+            if (System.currentTimeMillis() > deadlineMillis) {
+                val stopText = buildStopReport(
+                    "Atingi o limite de tempo configurado para esta execução. " +
+                        "O andamento ficou salvo e pode ser retomado.",
+                    stepSummaries
+                )
+                onEvent(AgentEvent.Problema(stopText))
+                onEvent(AgentEvent.Concluido(stopText))
+                logStep(conversationId, null, "limite_tempo", "erro", stopText.take(300))
+                return stopText
+            }
 
             val result = try {
                 apiClient.chatWithTools(
                     baseUrl = settings.baseUrl,
-                    apiKey = settings.apiKey,
+                    apiKey = settings.effectiveApiKey,
                     model = settings.model,
                     messages = messages,
                     tools = if (toolsEnabled) definitions else emptyList()
@@ -131,7 +145,7 @@ class AgentEngine(
             for (call in result.toolCalls) {
                 currentCoroutineContext().ensureActive()
                 executions++
-                if (executions > MAX_TOOL_EXECUTIONS) {
+                if (executions > maxExecutions) {
                     val stopText = buildStopReport(
                         "Atingi o limite de ações desta ordem para não gastar créditos sem controle.",
                         stepSummaries
@@ -195,6 +209,8 @@ class AgentEngine(
                     try {
                         tool.execute(arguments)
                     } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: MissionPauseException) {
                         throw e
                     } catch (e: IllegalArgumentException) {
                         ToolResult.error(e.message ?: "Argumentos inválidos.")
