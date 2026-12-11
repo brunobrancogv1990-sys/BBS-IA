@@ -1,6 +1,7 @@
 name: Build APK
 
-# Compila o BBS IA e publica o APK (debug) como artefato.
+# Compila a BBS IA, publica o APK (debug) como artefato e também na
+# Release v4.0.0 do repositório (link direto para o Bruno instalar).
 # Dispara em todo push para a branch main e também manualmente.
 on:
   push:
@@ -10,6 +11,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -52,6 +55,9 @@ jobs:
         run: chmod +x gradlew
 
       - name: Compilar APK (debug)
+        # NENHUMA chave entra no APK: a chave do Gemini fica somente no
+        # servidor (backend no Render). Este build não recebe segredo
+        # algum — o app usa o servidor + token pessoal do Bruno.
         run: ./gradlew assembleDebug --stacktrace
 
       - name: Publicar APK
@@ -60,3 +66,17 @@ jobs:
           name: bbs-ai-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Publicar APK na Release v4.0.0
+        # Idempotente: cria a release se não existir e substitui o APK
+        # (--clobber) a cada nova compilação.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view v4.0.0 >/dev/null 2>&1; then
+            gh release create v4.0.0 \
+              --title "BBS IA v4.0.0" \
+              --notes "BBS IA v4.0.0 — inteligência autônoma com 20 agentes especializados, módulo judicial (DataJud/CNJ), multimídia (imagem, vídeo, narração), documentos e planilhas, finanças, missões em segundo plano, memória, aprendizado, modo offline e controle do aparelho (com a sua autorização). Baixe o arquivo app-debug.apk abaixo, abra no celular e autorize a instalação. A chave do Gemini fica guardada no servidor da BBS IA (nunca no aplicativo): em Configurações, confira o endereço do servidor e o seu token pessoal."
+          fi
+          gh release upload v4.0.0 \
+            app/build/outputs/apk/debug/app-debug.apk --clobber
