@@ -1,0 +1,20 @@
+# BBS IA — servidor no Render (plano gratuito)
+# Blueprint: no Render, "New > Blueprint" apontando para este repositório.
+# Os valores secretos (sync: false) são pedidos na implantação e ficam
+# só no Render — nunca neste arquivo nem no repositório.
+services:
+  - type: web
+    name: bbs-ia-backend
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: BBS_ACCESS_TOKEN
+        sync: false
+      - key: BBS_AI_MODEL
+        value: gemini-2.5-flash
