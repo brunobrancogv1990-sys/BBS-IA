@@ -9,6 +9,18 @@
     <!-- Microfone: apenas para o comando de voz (pedido na hora de usar). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Missões em segundo plano: notificações de progresso/conclusão,
+         serviço em primeiro plano durante a execução e retomada após
+         reiniciar o aparelho. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Captura de tela com consentimento (visão): serviço em primeiro
+         plano do tipo mediaProjection, só durante a captura autorizada. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+
     <!-- Permite enxergar os aplicativos instalados que têm tela inicial,
          para a ferramenta "abrir aplicativo" funcionar (Android 11+). -->
     <queries>
@@ -54,6 +66,43 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config" />
         </service>
+
+        <!-- Navegador automatizável dentro do aplicativo (visível). -->
+        <activity
+            android:name=".browser.BrowserActivity"
+            android:exported="false"
+            android:theme="@style/Theme.BbsAi"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Consentimento de captura de tela (MediaProjection). -->
+        <activity
+            android:name=".vision.CaptureConsentActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Serviço em primeiro plano da captura de tela autorizada. -->
+        <service
+            android:name=".vision.CaptureForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <!-- Serviço em primeiro plano do WorkManager (missões), tipo
+             dataSync exigido pelo Android 14+. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+
+        <!-- Retomar missões pendentes depois de reiniciar o aparelho. -->
+        <receiver
+            android:name=".missions.BootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Compartilhar arquivos criados pela BBS IA (PDF, textos) com
              outros aplicativos, somente quando o Bruno autorizar. -->
