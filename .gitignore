@@ -12,3 +12,7 @@ local.properties
 *.apk
 *.aab
 .build-check/
+
+# Backend: dados locais e segredos nunca vão para o repositório
+backend/data.json
+backend/.env

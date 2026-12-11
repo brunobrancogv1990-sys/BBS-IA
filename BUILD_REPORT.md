@@ -1,3 +1,131 @@
+# BBS IA — Relatório de build e testes
+
+## Versão 3.0.0 — 11 de dezembro de 2026 (agente autônomo em segundo plano)
+
+Expansão sobre a v2.0.0 (preservada), a partir da especificação de
+autonomia total: missões que continuam com o aplicativo fechado, visão
+de tela, navegador automatizável, analisador de corridas, modo
+professora, limites de autonomia, chave pré-configurada na compilação
+e backend entregue (não hospedado).
+
+### Implementado
+
+1. **Missões em segundo plano** — entidade Missão + etapas no Room
+   (migração 2→3 sem apagar dados), estados
+   pendente/executando/pausada/aguardando autorização/concluída/
+   falhou/cancelada, plano e relatório persistidos, classificação de
+   cada etapa (nuvem/local/pausável/precisa do usuário). Execução via
+   **WorkManager** (`work-runtime-ktx` 2.9.1) com **Foreground Service**
+   (tipo `dataSync`, notificação visível), retomada a partir do estado
+   salvo (objetivo + plano + etapas já feitas; não recomeça do zero),
+   **notificações locais** (progresso, conclusão, problema, autorização;
+   `POST_NOTIFICATIONS` pedido em tempo de execução), **BootReceiver**
+   reagendando missões pendentes/interrompidas, tela de **Missões**
+   (plano, etapas, relatório, pausar/retomar/cancelar,
+   autorizar/recusar), criação pelo chat (botão ou frase "continue
+   trabalhando mesmo se eu fechar o app") e pela ferramenta
+   `criar_missao`. Ação sensível em missão pausa e notifica; etapa que
+   precisa do Bruno presente pausa com o motivo registrado.
+   Instruções de bateria/início automático do Xiaomi/MIUI e aviso
+   honesto sobre parada forçada na tela de Permissões.
+2. **Visão de tela** — ferramenta `capturar_e_analisar_tela`:
+   MediaProjection com consentimento do Android a cada captura (sem
+   consentimento, nada é capturado), serviço em primeiro plano tipo
+   `mediaProjection`, imagem reduzida (máx. 1280px, JPEG) enviada ao
+   modelo de visão configurável (padrão Groq
+   `meta-llama/llama-4-scout-17b-16e-instruct`) no formato de imagem do
+   padrão OpenAI; erro do provedor vira aviso honesto com alternativa
+   (leitura por acessibilidade). Em missão em segundo plano, pausa e
+   notifica.
+3. **Navegador automatizável no app** — `BrowserActivity` (WebView
+   visível) + ferramentas `navegador_abrir/ler/clicar/preencher/voltar`
+   (texto/DOM e clique/preenchimento por JavaScript, por texto visível
+   ou seletor CSS). Campo de senha é recusado no próprio script;
+   CAPTCHA é detectado e relatado, nunca contornado; nenhuma senha é
+   guardada. Com o app fechado, etapas de navegador pausam a missão.
+4. **Analisador 99** — cálculo puro (custo de combustível, lucro,
+   R$/hora, R$/km, recomendação fundamentada) como ferramenta
+   `analisar_corrida_99` e tela própria. Somente com dados informados
+   pelo Bruno; nenhum acesso ao aplicativo 99.
+5. **Modo professora** — opção nas Configurações que ajusta o system
+   prompt para explicar passo a passo em linguagem simples.
+6. **Limites de autonomia** — máximo de ações e de minutos por missão
+   nas Configurações, aplicados pelo motor do agente; pausa e
+   cancelamento pelo usuário a qualquer momento (chat e tela de
+   Missões).
+7. **Chave pré-configurada** — `BuildConfig.GROQ_API_KEY` vem da
+   variável de ambiente/propriedade `BBS_GROQ_API_KEY` (padrão vazio no
+   código-fonte); campo vazio nas Configurações usa a chave embutida,
+   e o Bruno pode trocar. Workflow do GitHub Actions passa o segredo
+   `BBS_GROQ_API_KEY` como variável de ambiente na compilação, sem
+   imprimir o valor.
+8. **Backend (código entregue, NÃO hospedado)** — pasta `backend/`
+   com serviço Node.js sem dependências: fila de missões, executor de
+   agente com ferramentas web/memória, API REST (criar/listar/detalhe/
+   pausar/retomar/cancelar/sincronizar), persistência em JSON com
+   retomada após reinício e README de implantação com opções gratuitas
+   e o aviso de que hospedar exige conta/aprovação do Bruno. O app tem
+   o campo de endereço do servidor (vazio = somente local) e a
+   sincronização preparada, sem fingir nuvem ativa.
+9. **Ferramentas: 31** (21 da v2 + criar missão, 5 do navegador, visão
+   e analisador 99). Versão 3.0.0 (versionCode 3).
+
+### Validado (como)
+
+- **Frontend Kotlin** (checagem de tipos) em todos os arquivos `.kt`
+  (app + stubs locais de `BuildConfig`/`R`): **0 erros de tipo**.
+- **Bytecode completo** dos arquivos não-Compose: **262 classes**
+  geradas sem erro (inclui WorkManager, missões, navegador-core,
+  visão, ferramentas e backend client).
+- **aapt2 compile + link**: OK — permissões novas
+  (`POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`,
+  `FOREGROUND_SERVICE_DATA_SYNC`, `FOREGROUND_SERVICE_MEDIA_PROJECTION`,
+  `RECEIVE_BOOT_COMPLETED`), atividades, serviços e receptor no manifest.
+- **Testes JVM da lógica nova: 38 verificações aprovadas** — cálculo de
+  corrida (lucro, R$/hora, R$/km, vereditos, validações), classificação
+  de etapas, estados da missão, prompt de retomada (não refazer etapas,
+  nota de autorização), detecção de pedido em segundo plano e scripts
+  do navegador (recusa de senha, escapes, detector de CAPTCHA).
+- **Migração 2→3 em SQLite**: schema v2 com dados + SQL exato da
+  migração → conversas/mensagens/memórias preservadas, tabelas de
+  missões/etapas criadas, `missionId` no registro de execução.
+- **Backend testado de verdade** (Node local): `/health`, criar missão
+  (sem chave: falha honesta com o motivo), sincronização vinda do app,
+  pausar, detalhe e **persistência após reiniciar o servidor**.
+
+### Não testado / pendente / bloqueado
+
+- **Nada testado no Xiaomi 12S**: instalação da v3, missão real com o
+  app fechado/tela bloqueada, comportamento da MIUI (bateria, início
+  automático, limpeza de recentes), notificações, consentimento e
+  captura de tela, navegador em sites reais, modelo de visão com chave
+  real, retomada após reiniciar o aparelho.
+- **APK da v3**: sai do GitHub Actions no próximo push (o workflow já
+  passa o segredo da chave). Compilação local continua bloqueada neste
+  sandbox (rede/TCP para Java), como nas versões anteriores.
+- **Nuvem de verdade**: o backend é código entregue, **não hospedado**;
+  missões fora do aparelho só existem depois que o Bruno hospedar o
+  serviço numa conta dele. Enquanto isso, segundo plano é local.
+- **FCM não implementado** (exige projeto Firebase do Bruno);
+  notificações locais cobrem o uso atual. Registrado como pendência.
+- Agentes especializados nomeados (programação/negócios/redes sociais
+  como módulos separados) e navegador em nuvem: não implementados;
+  o agente único com 31 ferramentas + navegador no app cobre o uso
+  atual. PDF continua simples (título + texto).
+
+### O que o Bruno precisa fazer
+
+1. Instalar o APK da v3 quando o GitHub Actions publicar.
+2. Autorizar **notificações** ao abrir (avisos das missões).
+3. Em **Permissões**: liberar bateria sem restrições e início
+   automático (Xiaomi) para as missões não serem interrompidas.
+4. Chave: se o APK veio com a chave pré-configurada, é só usar; senão,
+   colar a chave gratuita da Groq em Configurações.
+5. Opcional: ativar a acessibilidade (controle da tela) e, no futuro,
+   hospedar o backend e colar o endereço em Configurações.
+
+---
+
 # BBS AI — Relatório de build e testes
 
 **Data:** 10 de dezembro de 2026
