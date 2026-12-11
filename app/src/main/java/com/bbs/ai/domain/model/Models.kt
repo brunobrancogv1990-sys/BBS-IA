@@ -89,3 +89,18 @@ data class MissionStep(
     val result: String,
     val timestamp: Long
 )
+
+/** Processo judicial público monitorado (DataJud/CNJ). */
+data class MonitoredProcess(
+    val id: Long,
+    val numero: String,
+    val tribunalAlias: String,
+    val tribunalNome: String,
+    val apelido: String,
+    val ultimaMovimentacao: String,
+    val ultimoResumo: String,
+    val ativo: Boolean,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val lastCheckedAt: Long?
+)
