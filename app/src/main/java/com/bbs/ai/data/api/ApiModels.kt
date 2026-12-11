@@ -21,7 +21,13 @@ data class ToolCall(
     val id: String,
     val name: String,
     /** Argumentos em JSON (texto), como o provedor devolve. */
-    val argumentsJson: String
+    val argumentsJson: String,
+    /**
+     * Conteúdo extra do provedor (ex.: thought_signature do Gemini),
+     * guardado e devolvido intacto na rodada seguinte — sem ele o
+     * Gemini recusa a continuação do ciclo de ferramentas.
+     */
+    val extraContentJson: String? = null
 )
 
 /** Definição de uma ferramenta oferecida ao modelo. */

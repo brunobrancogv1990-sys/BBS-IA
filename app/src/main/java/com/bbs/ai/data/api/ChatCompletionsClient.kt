@@ -177,6 +177,13 @@ open class ChatCompletionsClient(
                                         put("arguments", call.argumentsJson)
                                     }
                                 )
+                                call.extraContentJson?.let { extra ->
+                                    try {
+                                        put("extra_content", JSONObject(extra))
+                                    } catch (e: Exception) {
+                                        // extra ilegível: segue sem ele
+                                    }
+                                }
                             }
                         )
                     }
@@ -209,7 +216,8 @@ open class ChatCompletionsClient(
                         ToolCall(
                             id = raw.optString("id").ifBlank { "call_$i" },
                             name = name,
-                            argumentsJson = function.optString("arguments").ifBlank { "{}" }
+                            argumentsJson = function.optString("arguments").ifBlank { "{}" },
+                            extraContentJson = raw.optJSONObject("extra_content")?.toString()
                         )
                     )
                 }
