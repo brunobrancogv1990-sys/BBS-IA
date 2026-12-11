@@ -4,20 +4,19 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
-import com.bbs.ai.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
  * Configurações do provedor de IA (o "cérebro" da BBS IA) e da autonomia.
- * A chave de API digitada pelo Bruno é guardada apenas neste aparelho,
- * criptografada (EncryptedSharedPreferences).
+ * Segredos digitados pelo Bruno (chave manual e token do servidor) são
+ * guardados apenas neste aparelho, criptografados
+ * (EncryptedSharedPreferences).
  *
- * Chave pré-configurada: se o APK foi compilado com a variável de
- * ambiente/segredo BBS_GROQ_API_KEY, ela entra em [BuildConfig] (nunca
- * fica escrita no código-fonte) e é usada quando o campo das
- * Configurações está vazio — assim o Bruno só instala e usa. Se ele
- * colar outra chave nas Configurações, a dele passa a valer.
+ * A chave do Gemini NUNCA fica no APK: ela mora somente no servidor
+ * (pasta backend/). Com servidor + token configurados, o chat e as
+ * missões falam com o servidor, que injeta a chave. Sem servidor, o
+ * Bruno pode colar uma chave própria nas Configurações (opcional).
  */
 data class AiSettings(
     val baseUrl: String = DEFAULT_BASE_URL,
@@ -36,27 +35,65 @@ data class AiSettings(
     /** Limite de minutos por execução de missão. */
     val maxMissionMinutes: Int = DEFAULT_MAX_MISSION_MINUTES,
     /**
-     * Endereço do servidor (backend) opcional para sincronizar missões.
-     * Vazio = somente local (nenhuma nuvem ativa é fingida).
+     * Endereço do servidor da BBS IA (backend). É lá que a chave do
+     * Gemini fica guardada. Vazio = sem servidor (nenhuma nuvem ativa
+     * é fingida).
      */
-    val backendUrl: String = ""
+    val backendUrl: String = DEFAULT_BACKEND_URL,
+    /**
+     * Token pessoal de acesso ao servidor (o mesmo BBS_ACCESS_TOKEN
+     * configurado na hospedagem). Guardado criptografado no aparelho.
+     */
+    val backendToken: String = "",
+    /**
+     * Chave da API pública DataJud (CNJ). Vazio = usa a chave pública
+     * oficial publicada pelo CNJ (igual para todos). Só preencher se o
+     * CNJ trocar a chave pública.
+     */
+    val datajudApiKey: String = ""
 ) {
-    /** Chave que vale de verdade: a do Bruno ou, se vazia, a pré-configurada. */
-    val effectiveApiKey: String
-        get() = apiKey.ifBlank { BuildConfig.GROQ_API_KEY }
+    /** Servidor configurado de verdade (endereço + token)? */
+    val usesServer: Boolean
+        get() = backendUrl.isNotBlank() && backendToken.isNotBlank()
 
-    /** O APK veio com chave pré-configurada? (para avisar na tela) */
-    val hasBuiltInKey: Boolean
-        get() = BuildConfig.GROQ_API_KEY.isNotBlank()
+    /**
+     * Endereço que vale de verdade: com servidor, o endpoint dele
+     * (…/v1), que guarda a chave do Gemini; sem servidor, o provedor
+     * configurado diretamente.
+     */
+    val effectiveBaseUrl: String
+        get() = if (usesServer) backendUrl.trim().trimEnd('/') + "/v1" else baseUrl
+
+    /**
+     * Credencial que vale de verdade: com servidor, o token pessoal
+     * (a chave do Gemini nunca sai do servidor); sem servidor, a
+     * chave manual que o Bruno colou (pode estar vazia).
+     */
+    val effectiveApiKey: String
+        get() = if (usesServer) backendToken else apiKey
+
+    /** Há como falar com o cérebro? (servidor ou chave manual) */
+    val hasBrainAccess: Boolean
+        get() = effectiveApiKey.isNotBlank()
 
     companion object {
-        // Padrão gratuito para começar (Groq tem plano gratuito e modelos
-        // com suporte a ferramentas). O Bruno pode trocar pelo provedor
-        // que preferir nas configurações.
-        const val DEFAULT_BASE_URL = "https://api.groq.com/openai/v1"
-        const val DEFAULT_MODEL = "llama-3.3-70b-versatile"
-        const val DEFAULT_VISION_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct"
+        // Padrão gratuito para começar: Google Gemini (chave gratuita no
+        // AI Studio, modelos com suporte a ferramentas e visão) pelo
+        // endpoint compatível com OpenAI. O Bruno pode trocar pelo
+        // provedor que preferir nas configurações (ex.: Groq).
+        const val DEFAULT_BASE_URL =
+            "https://generativelanguage.googleapis.com/v1beta/openai/"
+        const val DEFAULT_MODEL = "gemini-2.5-flash"
+        const val DEFAULT_VISION_MODEL = "gemini-2.5-flash"
         const val DEFAULT_SYSTEM_PROMPT = ""
+        /**
+         * URL padrão do servidor da BBS IA — ÚNICO lugar para trocar
+         * após a implantação gratuita no Render (ex.:
+         * "https://bbs-ia-backend.onrender.com"). Vazia por enquanto:
+         * nenhum servidor é fingido antes de existir de verdade. O
+         * Bruno também pode colar o endereço nas Configurações.
+         */
+        const val DEFAULT_BACKEND_URL = ""
         const val DEFAULT_MAX_MISSION_STEPS = 40
         const val DEFAULT_MAX_MISSION_MINUTES = 30
     }
@@ -103,7 +140,10 @@ class SettingsRepository(context: Context) {
             maxMissionMinutes = prefs.getInt(
                 KEY_MAX_MISSION_MINUTES, AiSettings.DEFAULT_MAX_MISSION_MINUTES
             ).coerceIn(1, 24 * 60),
-            backendUrl = prefs.getString(KEY_BACKEND_URL, "") ?: ""
+            backendUrl = prefs.getString(KEY_BACKEND_URL, AiSettings.DEFAULT_BACKEND_URL)
+                ?: AiSettings.DEFAULT_BACKEND_URL,
+            backendToken = prefs.getString(KEY_BACKEND_TOKEN, "") ?: "",
+            datajudApiKey = prefs.getString(KEY_DATAJUD_KEY, "") ?: ""
         )
     }
 
@@ -119,6 +159,8 @@ class SettingsRepository(context: Context) {
             .putInt(KEY_MAX_MISSION_STEPS, settings.maxMissionSteps.coerceIn(1, 500))
             .putInt(KEY_MAX_MISSION_MINUTES, settings.maxMissionMinutes.coerceIn(1, 24 * 60))
             .putString(KEY_BACKEND_URL, settings.backendUrl.trim())
+            .putString(KEY_BACKEND_TOKEN, settings.backendToken.trim())
+            .putString(KEY_DATAJUD_KEY, settings.datajudApiKey.trim())
             .apply()
     }
 
@@ -134,5 +176,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_MAX_MISSION_STEPS = "max_mission_steps"
         private const val KEY_MAX_MISSION_MINUTES = "max_mission_minutes"
         private const val KEY_BACKEND_URL = "backend_url"
+        private const val KEY_BACKEND_TOKEN = "backend_token"
+        private const val KEY_DATAJUD_KEY = "datajud_api_key"
     }
 }
