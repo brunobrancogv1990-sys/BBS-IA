@@ -62,6 +62,7 @@ class RoomMemoryProvider(private val db: AppDatabase) : MemoryProvider {
             "preferencia", "preferência" -> "preferencia"
             "projeto" -> "projeto"
             "decisao", "decisão" -> "decisao"
+            "licao", "lição", "aprendizado" -> "licao"
             else -> "fato"
         }
 
