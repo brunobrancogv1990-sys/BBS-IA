@@ -71,7 +71,7 @@ automaticamente. Não contrate plano pago sem autorização expressa do Bruno.
 | `GEMINI_API_KEY` | **Sim** | Chave do Google Gemini. Só no servidor. |
 | `BBS_ACCESS_TOKEN` | **Sim** | Token pessoal que o aplicativo apresenta. Sem ele, tudo responde 401. |
 | `PORT` | Não | Porta HTTP. O Render injeta a dele; localmente o padrão é 3000. |
-| `BBS_AI_MODEL` | Não | Modelo das missões no servidor (padrão `gemini-2.5-flash`). |
+| `BBS_AI_MODEL` | Não | Modelo das missões no servidor (padrão `gemini-3.5-flash-lite`). |
 | `BBS_AI_BASE_URL` | Não | Provedor compatível com OpenAI (padrão: Gemini). Trocar aqui migra de provedor sem mexer no app. |
 | `BBS_DATA_FILE` | Não | Arquivo JSON de persistência (padrão `./data.json`). |
 

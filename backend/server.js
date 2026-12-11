@@ -32,7 +32,7 @@ import { Readable } from "node:stream";
 const PORT = Number(process.env.PORT || 3000);
 const BASE_URL = (process.env.BBS_AI_BASE_URL ||
   "https://generativelanguage.googleapis.com/v1beta/openai").replace(/\/$/, "");
-const MODEL = process.env.BBS_AI_MODEL || "gemini-2.5-flash";
+const MODEL = process.env.BBS_AI_MODEL || "gemini-3.5-flash-lite";
 const API_KEY = process.env.GEMINI_API_KEY || process.env.BBS_AI_API_KEY || "";
 const ACCESS_TOKEN = process.env.BBS_ACCESS_TOKEN || "";
 const DATA_FILE = process.env.BBS_DATA_FILE ||
