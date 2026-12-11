@@ -13,8 +13,17 @@ android {
         applicationId = "com.bbs.ai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 3
+        versionName = "3.0.0"
+
+        // Chave Groq pré-configurada (opcional): vem da variável de
+        // ambiente BBS_GROQ_API_KEY (segredo do GitHub Actions) ou da
+        // propriedade Gradle bbsGroqApiKey. No código-fonte fica vazia;
+        // o Bruno pode trocar a chave nas Configurações do aplicativo.
+        val groqKey = (System.getenv("BBS_GROQ_API_KEY")
+            ?: (project.findProperty("bbsGroqApiKey") as String?)
+            ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+        buildConfigField("String", "GROQ_API_KEY", "\"$groqKey\"")
     }
 
     buildTypes {
@@ -38,6 +47,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -62,6 +72,9 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.security:security-crypto:1.0.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // Missões em segundo plano: execução persistente que sobrevive ao
+    // fechamento da interface e retoma após interrupções/reinício.
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
