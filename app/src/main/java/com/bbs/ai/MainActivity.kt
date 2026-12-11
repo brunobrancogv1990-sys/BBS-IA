@@ -17,9 +17,15 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Gavel
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,7 +40,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bbs.ai.ui.ChatViewModel
+import com.bbs.ai.ui.screens.AgentsScreen
 import com.bbs.ai.ui.screens.ChatScreen
+import com.bbs.ai.ui.screens.FilesScreen
+import com.bbs.ai.ui.screens.JudicialScreen
 import com.bbs.ai.domain.missions.ExecutionContext
 import com.bbs.ai.ui.screens.ConversationsScreen
 import com.bbs.ai.ui.screens.MissionsScreen
@@ -44,7 +53,10 @@ import com.bbs.ai.ui.screens.SettingsScreen
 import com.bbs.ai.ui.screens.TasksScreen
 import com.bbs.ai.ui.theme.BbsAiTheme
 
-private enum class Screen { CHAT, CONVERSATIONS, TASKS, MISSIONS, RIDE, PERMISSIONS, SETTINGS }
+private enum class Screen {
+    CHAT, CONVERSATIONS, TASKS, MISSIONS, AGENTS, JUDICIAL, FILES,
+    RIDE, PERMISSIONS, SETTINGS
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 class MainActivity : ComponentActivity() {
@@ -73,6 +85,8 @@ class MainActivity : ComponentActivity() {
                     chatRepository = app.chatRepository,
                     taskRepository = app.taskRepository,
                     missionRepository = app.missionRepository,
+                    judicialRepository = app.judicialRepository,
+                    learningRepository = app.learningRepository,
                     memoryProvider = app.memoryProvider,
                     settingsRepository = app.settingsRepository,
                     apiClient = app.apiClient,
@@ -90,6 +104,53 @@ class MainActivity : ComponentActivity() {
                 val settings by viewModel.settings.collectAsState()
 
                 Scaffold(
+                    bottomBar = {
+                        NavigationBar {
+                            NavigationBarItem(
+                                selected = screen == Screen.CHAT,
+                                onClick = { screen = Screen.CHAT },
+                                icon = {
+                                    Icon(Icons.Default.Chat, contentDescription = "Chat")
+                                },
+                                label = { Text("Chat") }
+                            )
+                            NavigationBarItem(
+                                selected = screen == Screen.MISSIONS,
+                                onClick = { screen = Screen.MISSIONS },
+                                icon = {
+                                    Icon(
+                                        Icons.Default.RocketLaunch,
+                                        contentDescription = "Missões"
+                                    )
+                                },
+                                label = { Text("Missões") }
+                            )
+                            NavigationBarItem(
+                                selected = screen == Screen.AGENTS,
+                                onClick = { screen = Screen.AGENTS },
+                                icon = {
+                                    Icon(Icons.Default.Groups, contentDescription = "Agentes")
+                                },
+                                label = { Text("Agentes") }
+                            )
+                            NavigationBarItem(
+                                selected = screen == Screen.JUDICIAL,
+                                onClick = { screen = Screen.JUDICIAL },
+                                icon = {
+                                    Icon(Icons.Default.Gavel, contentDescription = "Judicial")
+                                },
+                                label = { Text("Judicial") }
+                            )
+                            NavigationBarItem(
+                                selected = screen == Screen.FILES,
+                                onClick = { screen = Screen.FILES },
+                                icon = {
+                                    Icon(Icons.Default.Folder, contentDescription = "Arquivos")
+                                },
+                                label = { Text("Arquivos") }
+                            )
+                        }
+                    },
                     topBar = {
                         TopAppBar(
                             title = { Text("BBS IA") },
@@ -148,6 +209,9 @@ class MainActivity : ComponentActivity() {
                             )
                             Screen.TASKS -> TasksScreen(viewModel)
                             Screen.MISSIONS -> MissionsScreen(viewModel)
+                            Screen.AGENTS -> AgentsScreen()
+                            Screen.JUDICIAL -> JudicialScreen(viewModel)
+                            Screen.FILES -> FilesScreen(viewModel)
                             Screen.RIDE -> RideScreen()
                             Screen.PERMISSIONS -> PermissionsScreen(
                                 onOpenSettings = { screen = Screen.SETTINGS }
