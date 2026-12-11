@@ -2,9 +2,21 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Acesso à internet: necessário para falar com o provedor de IA configurado. -->
+    <!-- Acesso à internet: falar com o provedor de IA e ler páginas da web. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Microfone: apenas para o comando de voz (pedido na hora de usar). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Permite enxergar os aplicativos instalados que têm tela inicial,
+         para a ferramenta "abrir aplicativo" funcionar (Android 11+). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
 
     <application
         android:name=".BbsAiApp"
@@ -26,6 +38,34 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Controle do aparelho (opcional): só funciona se o Bruno ativar
+             manualmente em Configurações > Acessibilidade > BBS IA.
+             Sem isso, o serviço nunca roda. -->
+        <service
+            android:name=".accessibility.BbsAccessibilityService"
+            android:exported="true"
+            android:label="@string/accessibility_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <!-- Compartilhar arquivos criados pela BBS IA (PDF, textos) com
+             outros aplicativos, somente quando o Bruno autorizar. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="com.bbs.ai.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 
 </manifest>
