@@ -240,3 +240,139 @@ repositório Maven local para build `--offline`: seria preciso resolver
 à mão todo o grafo transitivo (AGP + Kotlin + KSP + Compose + Room +
 etc.), trabalho grande e frágil, fora do escopo da tentativa
 em processo.
+
+---
+
+## Expansão para agente executor — BBS IA v2.0.0 (2026-12-11)
+
+A partir da especificação "PROJETO BBS IA" do Bruno (2026-12-11), o
+aplicativo foi renomeado para **BBS IA** (pacote continua `com.bbs.ai`,
+versionCode 2, versionName 2.0.0) e expandido de chat para agente
+executor. Nenhuma dependência nova foi adicionada: PDF, voz e
+acessibilidade usam APIs do próprio Android.
+
+### Implementado
+
+**Etapa 1 — Núcleo inteligente (completa)**
+- Ciclo de agente com function calling no padrão OpenAI
+  (`domain/agents/AgentEngine.kt`): o modelo chama ferramentas, observa
+  resultados e continua até concluir, travar ou atingir os limites de
+  segurança (20 rodadas, 40 execuções, 4 falhas seguidas).
+- Painel de execução na tela de conversa: plano, ferramenta executando,
+  resultado (✓/✗), problema, aguardando autorização; botão **Parar**.
+- Memória persistente no Room (tabela `memories`: preferência, projeto,
+  decisão, fato) com busca por palavras-chave; memórias recentes entram
+  no contexto de cada conversa.
+- Tarefas persistidas (tabela `tasks`) com status e andamento; tela de
+  tarefas com concluir/excluir; tarefas ativas entram no contexto.
+- Registro de execução (tabela `execution_logs`): cada passo gravado.
+- Migração de banco v1 → v2 preservando conversas e mensagens.
+- Prompt do sistema completo em pt-BR (`SystemPrompt.kt`): missão
+  executora, método de trabalho, autonomia com controle do dono,
+  regras de segurança e honestidade sobre limites.
+- Modelo sem suporte a ferramentas: detecção do erro do provedor,
+  aviso em português no painel e queda automática para conversa comum
+  (nunca finge executar).
+
+**Etapa 2 — Execução (21 ferramentas reais)**
+- Web: `buscar_na_web` (DuckDuckGo HTML, grátis, sem chave) e
+  `ler_pagina_web` (OkHttp + extração de texto), `abrir_link`.
+- Arquivos na pasta do app (`files/bbs_ia`): `listar_arquivos`,
+  `ler_arquivo`, `escrever_arquivo`, `criar_pdf`
+  (`android.graphics.pdf.PdfDocument`, A4 paginado com rodapé) e
+  `compartilhar_arquivo` via FileProvider.
+- Aplicativos: `listar_aplicativos`, `abrir_aplicativo`,
+  `compartilhar_texto`, `abrir_discador` (nunca liga sozinho).
+- Memória: `salvar_memoria`, `buscar_memoria`, `apagar_memoria`.
+- Tarefas: `criar_tarefa`, `atualizar_tarefa`, `listar_tarefas`.
+- Verificação/recuperação no ciclo: erro de ferramenta volta ao modelo
+  para tentar outro caminho; ferramenta desconhecida e JSON inválido
+  também são devolvidos como erro tratável.
+
+**Etapa 3 — Android (base funcional)**
+- Voz de entrada (`SpeechRecognizer`, pt-BR) com permissão de microfone
+  pedida na hora; voz de saída (`TextToSpeech`, pt-BR) opcional e botão
+  de ouvir em cada resposta.
+- Serviço de acessibilidade (`BbsAccessibilityService`): desligado por
+  padrão; só funciona depois que o dono ativa manualmente em
+  Configurações > Acessibilidade. Lê a árvore da tela
+  (`ler_tela`), toca por texto ou coordenadas (`tocar_na_tela`), digita
+  (`digitar_na_tela`), rola (`rolar_tela`) e executa voltar/início/
+  recentes (`acao_do_aparelho`). Sem ações automáticas por evento,
+  sem comportamento escondido.
+- Tela de **Permissões** em pt-BR: estado da acessibilidade, do
+  microfone e da chave de API, explicação simples e atalhos para as
+  configurações do Android; atualiza ao voltar das configurações.
+
+**Autorização (§10) e custos (§15)**
+- Porta de confirmação no ciclo: ferramentas sensíveis (tocar/digitar na
+  tela, compartilhar, apagar memória, sobrescrever arquivo/PDF) param e
+  pedem confirmação com opções Confirmar / Permitir nesta tarefa /
+  Cancelar. Recusa é informada ao modelo, que segue sem executar.
+- Padrão de provedor mudou para **Groq gratuita**
+  (`llama-3.3-70b-versatile`); README e tela de Configurações listam
+  provedores gratuitos/baratos compatíveis. Chave continua criptografada
+  no aparelho, fora do código.
+
+### Validado (como)
+
+- **Frontend Kotlin (tipos)**: `kotlinc` 2.0.21 standalone com as
+  dependências exatas do Gradle + `android.jar` API 35 sobre os 32
+  arquivos `.kt` — **0 erros de tipo** (a exceção de backend do Compose
+  sem o plugin do compilador é esperada; o frontend é o padrão de
+  verificação). Script: `.build-check/validate.sh` (fora do Git).
+- **Bytecode**: os 25 arquivos não-Compose compilam por completo —
+  **167 classes geradas**, sem erros.
+- **Recursos/manifest**: `aapt2 compile + link` OK; rótulo "BBS IA",
+  permissões INTERNET/ACCESS_NETWORK_STATE/RECORD_AUDIO, serviço de
+  acessibilidade e FileProvider presentes no manifest linkado.
+- **Migração de banco**: schema v1 + dados de exemplo + SQL da migração
+  executados em `sqlite3` — dados preservados, tabelas novas criadas,
+  upsert por chave única funcionando.
+- **Parsing web (JVM)**: 17 verificações sobre extração de título/texto,
+  remoção de script/style, entidades HTML (pt-BR, numéricas, hex),
+  formatação de listas e parsing dos resultados do DuckDuckGo
+  (contagem, URLs desembrulhadas, títulos, trechos) — todas passaram.
+- **Ciclo do agente (JVM)**: 24 verificações com cliente e ferramentas
+  falsos roteirizados — resposta direta; ferramenta executada com
+  resultado devolvido ao modelo; confirmação pedida/recusada sem
+  executar; "permitir nesta tarefa" confirma uma vez e executa duas;
+  parada após 4 falhas com relatório; queda para conversa quando o
+  modelo não suporta ferramentas; recuperação de ferramenta
+  desconhecida e de JSON inválido; registro de execução gravado —
+  todas passaram (`.build-check/TestAgent.kt`, fora do Git; usa
+  `org.json` real só nos testes locais, o app usa o do Android).
+
+### Não testado (honesto)
+
+- **Nada foi testado no aparelho** (Xiaomi 12S): instalação, conversa
+  com provedor real e chave real, function calling de cada provedor,
+  voz (reconhecimento/síntese), acessibilidade em aplicativos reais
+  (ler/tocar/digitar), visual do PDF, busca DuckDuckGo ao vivo e
+  comportamento do MIUI com o serviço de acessibilidade.
+- O botão Parar durante uma chamada de rede lenta só interrompe entre
+  rodadas; a requisição em andamento termina ou expira (timeout de
+  leitura de 180 s).
+- Páginas `http://` (sem HTTPS) são recusadas pela política de
+  segurança do app; o erro é mostrado honestamente.
+
+### Bloqueado / pendente
+
+- **APK**: continua sem ser gerado localmente (a sandbox bloqueia a rede
+  para processos Java; ver seções anteriores). O caminho é o GitHub
+  Actions (push na `main` → artefato `bbs-ai-apk`) ou liberar
+  `other_tcp` nas configurações e rodar o build em processo documentado.
+- Etapa 4 (agentes especializados) e navegador automatizado embutido:
+  não implementados nesta versão; leitura de páginas + acessibilidade
+  cobrem a execução web atual.
+
+### O que o Bruno precisa fazer
+
+1. Instalar o APK quando ele sair do GitHub Actions.
+2. Em **Configurações**, colar a chave de API de um provedor (Groq é
+   grátis: console.groq.com) e tocar em Testar conexão → Salvar.
+3. Autorizar o **microfone** quando tocar no botão de voz (opcional).
+4. Para o controle da tela: **Permissões** (ícone de escudo) →
+   "Ativar controle do aparelho" → ligar "BBS IA — controle do
+   aparelho" na acessibilidade do Android (opcional; pode desligar
+   quando quiser).

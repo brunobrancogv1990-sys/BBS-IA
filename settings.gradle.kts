@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "BBS AI"
+rootProject.name = "BBS IA"
 include(":app")
