@@ -8,7 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Configurações do provedor de IA.
+ * Configurações do provedor de IA (o "cérebro" da BBS IA).
  * A chave de API é guardada apenas neste aparelho, criptografada
  * (EncryptedSharedPreferences), e nunca é fixada no código-fonte.
  */
@@ -16,14 +16,18 @@ data class AiSettings(
     val baseUrl: String = DEFAULT_BASE_URL,
     val model: String = DEFAULT_MODEL,
     val apiKey: String = "",
-    val systemPrompt: String = DEFAULT_SYSTEM_PROMPT
+    /** Instrução extra do Bruno, somada ao prompt principal da BBS IA. */
+    val systemPrompt: String = DEFAULT_SYSTEM_PROMPT,
+    /** Ler a resposta final em voz alta (português). */
+    val voiceReplies: Boolean = false
 ) {
     companion object {
-        const val DEFAULT_BASE_URL = "https://api.openai.com/v1"
-        const val DEFAULT_MODEL = "gpt-4o-mini"
-        const val DEFAULT_SYSTEM_PROMPT =
-            "Você é o BBS AI, um assistente pessoal inteligente. " +
-                "Responda sempre em português brasileiro, de forma clara e simples."
+        // Padrão gratuito para começar (Groq tem plano gratuito e modelos
+        // com suporte a ferramentas). O Bruno pode trocar pelo provedor
+        // que preferir nas configurações.
+        const val DEFAULT_BASE_URL = "https://api.groq.com/openai/v1"
+        const val DEFAULT_MODEL = "llama-3.3-70b-versatile"
+        const val DEFAULT_SYSTEM_PROMPT = ""
     }
 }
 
@@ -57,7 +61,8 @@ class SettingsRepository(context: Context) {
                 ?: AiSettings.DEFAULT_MODEL,
             apiKey = prefs.getString(KEY_API_KEY, "") ?: "",
             systemPrompt = prefs.getString(KEY_SYSTEM_PROMPT, AiSettings.DEFAULT_SYSTEM_PROMPT)
-                ?: AiSettings.DEFAULT_SYSTEM_PROMPT
+                ?: AiSettings.DEFAULT_SYSTEM_PROMPT,
+            voiceReplies = prefs.getBoolean(KEY_VOICE_REPLIES, false)
         )
     }
 
@@ -67,6 +72,7 @@ class SettingsRepository(context: Context) {
             .putString(KEY_MODEL, settings.model.trim())
             .putString(KEY_API_KEY, settings.apiKey.trim())
             .putString(KEY_SYSTEM_PROMPT, settings.systemPrompt)
+            .putBoolean(KEY_VOICE_REPLIES, settings.voiceReplies)
             .apply()
     }
 
@@ -76,5 +82,6 @@ class SettingsRepository(context: Context) {
         private const val KEY_MODEL = "model"
         private const val KEY_API_KEY = "api_key"
         private const val KEY_SYSTEM_PROMPT = "system_prompt"
+        private const val KEY_VOICE_REPLIES = "voice_replies"
     }
 }
