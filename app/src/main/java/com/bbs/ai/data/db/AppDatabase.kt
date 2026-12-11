@@ -83,12 +83,127 @@ data class ExecutionLogEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val conversationId: Long?,
     val taskId: Long?,
+    /** Missão em segundo plano à qual o passo pertence (v3). */
+    val missionId: Long? = null,
     val step: String,
     /** "executando", "ok", "erro", "autorizacao" ou "info". */
     val status: String,
     val detail: String,
     val timestamp: Long
 )
+
+
+// ---------------------------------------------------------------------------
+// Missões em segundo plano (v3): trabalho persistente que continua com a
+// interface fechada (WorkManager) e retoma do estado salvo.
+// ---------------------------------------------------------------------------
+
+@Entity(tableName = "missions")
+data class MissionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** Objetivo dado pelo Bruno, em linguagem natural. */
+    val objective: String,
+    /** Plano registrado pelo agente (atualizado durante a execução). */
+    val plan: String,
+    /** pendente/executando/pausada/aguardando_autorizacao/concluida/falhou/cancelada. */
+    val status: String,
+    /** Último andamento legível (para a tela e a notificação). */
+    val progress: String,
+    /** Relatório final quando conclui/falha/pausa. */
+    val report: String,
+    /** Ação sensível esperando decisão do Bruno (se houver). */
+    val pendingAuthorization: String?,
+    /** "aprovada"/"recusada" quando o Bruno decide; consumido na retomada. */
+    val authorizationDecision: String?,
+    val conversationId: Long?,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val startedAt: Long?,
+    val finishedAt: Long?
+)
+
+@Entity(tableName = "mission_steps")
+data class MissionStepEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val missionId: Long,
+    val description: String,
+    /** nuvem/local/pausavel/precisa_usuario (ver StepKind). */
+    val kind: String,
+    /** ok/erro/autorizacao/info. */
+    val status: String,
+    val result: String,
+    val timestamp: Long
+)
+
+@Dao
+interface MissionDao {
+    @Query("SELECT * FROM missions ORDER BY updatedAt DESC")
+    fun observeAll(): Flow<List<MissionEntity>>
+
+    @Query("SELECT * FROM missions WHERE id = :id LIMIT 1")
+    suspend fun byId(id: Long): MissionEntity?
+
+    @Query(
+        "SELECT * FROM missions WHERE status IN " +
+            "('pendente', 'executando', 'pausada', 'aguardando_autorizacao') " +
+            "ORDER BY updatedAt DESC"
+    )
+    suspend fun resumable(): List<MissionEntity>
+
+    @Insert
+    suspend fun insert(mission: MissionEntity): Long
+
+    @Query(
+        "UPDATE missions SET status = :status, progress = :progress, " +
+            "report = :report, plan = :plan, updatedAt = :updatedAt, " +
+            "startedAt = :startedAt, finishedAt = :finishedAt WHERE id = :id"
+    )
+    suspend fun updateState(
+        id: Long,
+        status: String,
+        progress: String,
+        report: String,
+        plan: String,
+        updatedAt: Long,
+        startedAt: Long?,
+        finishedAt: Long?
+    )
+
+    @Query(
+        "UPDATE missions SET pendingAuthorization = :pending, " +
+            "authorizationDecision = :decision, updatedAt = :updatedAt WHERE id = :id"
+    )
+    suspend fun updateAuthorization(
+        id: Long,
+        pending: String?,
+        decision: String?,
+        updatedAt: Long
+    )
+
+    @Query("DELETE FROM missions WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}
+
+@Dao
+interface MissionStepDao {
+    @Insert
+    suspend fun insert(step: MissionStepEntity): Long
+
+    @Query(
+        "SELECT * FROM mission_steps WHERE missionId = :missionId " +
+            "ORDER BY timestamp ASC, id ASC"
+    )
+    fun observeByMission(missionId: Long): Flow<List<MissionStepEntity>>
+
+    @Query(
+        "SELECT * FROM mission_steps WHERE missionId = :missionId " +
+            "ORDER BY timestamp ASC, id ASC"
+    )
+    suspend fun byMission(missionId: Long): List<MissionStepEntity>
+
+    @Query("DELETE FROM mission_steps WHERE missionId = :missionId")
+    suspend fun deleteByMission(missionId: Long)
+}
 
 @Dao
 interface ConversationDao {
@@ -222,15 +337,56 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+
+/**
+ * Migração 2 → 3: cria missões e etapas de missão e liga o registro de
+ * execução às missões, sem apagar nada do que já existe.
+ */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `missions` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`objective` TEXT NOT NULL, " +
+                "`plan` TEXT NOT NULL, " +
+                "`status` TEXT NOT NULL, " +
+                "`progress` TEXT NOT NULL, " +
+                "`report` TEXT NOT NULL, " +
+                "`pendingAuthorization` TEXT, " +
+                "`authorizationDecision` TEXT, " +
+                "`conversationId` INTEGER, " +
+                "`createdAt` INTEGER NOT NULL, " +
+                "`updatedAt` INTEGER NOT NULL, " +
+                "`startedAt` INTEGER, " +
+                "`finishedAt` INTEGER)"
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `mission_steps` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`missionId` INTEGER NOT NULL, " +
+                "`description` TEXT NOT NULL, " +
+                "`kind` TEXT NOT NULL, " +
+                "`status` TEXT NOT NULL, " +
+                "`result` TEXT NOT NULL, " +
+                "`timestamp` INTEGER NOT NULL)"
+        )
+        db.execSQL(
+            "ALTER TABLE `execution_logs` ADD COLUMN `missionId` INTEGER"
+        )
+    }
+}
+
 @Database(
     entities = [
         ConversationEntity::class,
         MessageEntity::class,
         MemoryEntity::class,
         TaskEntity::class,
-        ExecutionLogEntity::class
+        ExecutionLogEntity::class,
+        MissionEntity::class,
+        MissionStepEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -239,4 +395,6 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun memoryDao(): MemoryDao
     abstract fun taskDao(): TaskDao
     abstract fun executionLogDao(): ExecutionLogDao
+    abstract fun missionDao(): MissionDao
+    abstract fun missionStepDao(): MissionStepDao
 }
