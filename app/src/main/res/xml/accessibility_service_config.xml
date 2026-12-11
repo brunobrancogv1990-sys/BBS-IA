@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Configuração do serviço de acessibilidade da BBS IA.
+
+  O serviço só passa a existir se o Bruno ativar manualmente em
+  Configurações > Acessibilidade > BBS IA. Ele permite à BBS IA, sob
+  comando dele, ler o conteúdo da tela atual e tocar/digitar/rolar.
+  Nada é feito escondido: cada ação aparece no painel de execução do
+  aplicativo, e tocar/digitar pede confirmação antes.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds"
+    android:canPerformGestures="true"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/accessibility_description"
+    android:notificationTimeout="100" />

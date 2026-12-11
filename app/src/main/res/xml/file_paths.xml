@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pastas que a BBS IA pode compartilhar com outros aplicativos
+     (somente com autorização do Bruno, pela ferramenta compartilhar_arquivo). -->
+<paths>
+    <files-path
+        name="bbs_ia"
+        path="bbs_ia/" />
+</paths>
