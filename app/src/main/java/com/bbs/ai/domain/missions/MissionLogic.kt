@@ -71,7 +71,12 @@ object StepKind {
         "salvar_memoria", "buscar_memoria", "apagar_memoria",
         "criar_tarefa", "atualizar_tarefa", "listar_tarefas",
         "listar_arquivos", "ler_arquivo", "escrever_arquivo", "criar_pdf",
-        "analisar_corrida_99", "criar_missao" -> NUVEM
+        "analisar_corrida_99", "criar_missao",
+        "pesquisar_processo", "monitorar_processo", "consultar_mercado",
+        "gerar_imagem", "criar_video_apresentacao", "exportar_narracao",
+        "criar_planilha", "ler_documento", "organizar_arquivos",
+        "criar_projeto", "registrar_aprendizado", "consultar_aprendizado",
+        "listar_agentes", "delegar_para_agente" -> NUVEM
 
         // Dependem do aparelho, mas rodam sem a interface aberta.
         "ler_tela", "tocar_na_tela", "digitar_na_tela", "rolar_tela",

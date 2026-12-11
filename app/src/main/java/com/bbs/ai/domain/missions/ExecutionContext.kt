@@ -1,6 +1,9 @@
 package com.bbs.ai.domain.missions
 
 import android.app.Activity
+import com.bbs.ai.data.prefs.AiSettings
+import com.bbs.ai.domain.agents.AgentEvent
+import com.bbs.ai.domain.agents.ConfirmationDecision
 import java.lang.ref.WeakReference
 
 /**
@@ -33,4 +36,24 @@ object ExecutionContext {
 
     /** Há interface visível para interações que exigem o Bruno? */
     fun hasForeground(): Boolean = !backgroundMode && foregroundActivity() != null
+
+    // -----------------------------------------------------------------
+    // Delegação multiagente (v4): o motor principal registra aqui o
+    // portão de autorização, o painel e as configurações da execução
+    // atual, para o sub-ciclo de um agente especializado usar os
+    // MESMOS controles (nada de ação sensível sem autorização).
+    // -----------------------------------------------------------------
+
+    @Volatile
+    var confirmHandler: (suspend (String) -> ConfirmationDecision)? = null
+
+    @Volatile
+    var eventHandler: ((AgentEvent) -> Unit)? = null
+
+    @Volatile
+    var currentSettings: AiSettings? = null
+
+    /** Profundidade de delegação (0 = agente principal; máximo 1). */
+    @Volatile
+    var delegationDepth: Int = 0
 }
