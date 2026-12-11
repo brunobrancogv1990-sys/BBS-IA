@@ -1,19 +1,27 @@
 package com.bbs.ai.domain.memory
 
+import com.bbs.ai.domain.model.MemoryFact
+
 /**
- * Contrato para a memória de longo prazo do BBS AI (etapa futura).
+ * Memória persistente da BBS IA.
  *
- * Na v1, o contexto vive apenas dentro de cada conversa (histórico salvo
- * no aparelho). Implementações futuras deste contrato poderão guardar fatos
- * duráveis sobre o usuário e recuperá-los para enriquecer as respostas.
+ * Guarda fatos duráveis entre conversas e sessões: preferências do Bruno,
+ * projetos em andamento, decisões tomadas e informações importantes.
+ * É o que permite continuar um trabalho interrompido sem recomeçar do zero.
+ *
+ * Privacidade: tudo fica salvo apenas neste aparelho (Room). Apagar uma
+ * memória é ação sensível e pede confirmação do Bruno.
  */
 interface MemoryProvider {
-    /** Guarda um fato durável (ex.: preferência do usuário). */
-    suspend fun remember(key: String, value: String)
+    /** Guarda ou atualiza um fato durável. */
+    suspend fun remember(key: String, value: String, category: String = "fato")
 
-    /** Recupera fatos relacionados à pergunta. */
-    suspend fun recall(query: String): List<String>
+    /** Recupera fatos relacionados à consulta (palavras-chave). */
+    suspend fun recall(query: String, limit: Int = 10): List<MemoryFact>
 
-    /** Apaga um fato guardado. */
-    suspend fun forget(key: String)
+    /** Fatos mais recentes (para montar o contexto de cada execução). */
+    suspend fun recent(limit: Int = 20): List<MemoryFact>
+
+    /** Apaga um fato guardado. Devolve true se existia. */
+    suspend fun forget(key: String): Boolean
 }
