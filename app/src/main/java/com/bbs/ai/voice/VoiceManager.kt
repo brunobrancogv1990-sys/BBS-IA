@@ -7,7 +7,12 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
 import java.util.Locale
+import kotlin.coroutines.resume
 
 /**
  * Voz da BBS IA em português brasileiro:
@@ -144,6 +149,82 @@ class VoiceManager(context: Context) {
             tts?.stop()
         } catch (e: Exception) {
             // Ignora.
+        }
+    }
+
+    /**
+     * Exporta a narração de [text] para um arquivo de áudio (.wav),
+     * usando o sintetizador de voz do Android em português.
+     */
+    suspend fun synthesizeToFile(text: String, file: File): Result<File> {
+        val clean = text.trim().take(3000)
+        if (clean.isBlank()) {
+            return Result.failure(IllegalArgumentException("Texto vazio para narrar."))
+        }
+        val engine = ensureTts()
+            ?: return Result.failure(
+                IllegalStateException("sintetizador de voz indisponível neste aparelho")
+            )
+        val utteranceId = "bbs_ia_export_${System.currentTimeMillis()}"
+        val completed = withTimeoutOrNull(60_000) {
+            suspendCancellableCoroutine<Boolean> { continuation ->
+                engine.setOnUtteranceProgressListener(
+                    object : UtteranceProgressListener() {
+                        override fun onStart(id: String?) = Unit
+                        override fun onDone(id: String?) {
+                            if (id == utteranceId && continuation.isActive) {
+                                continuation.resume(true)
+                            }
+                        }
+
+                        @Deprecated("Deprecated in Java")
+                        override fun onError(id: String?) {
+                            if (id == utteranceId && continuation.isActive) {
+                                continuation.resume(false)
+                            }
+                        }
+
+                        override fun onError(id: String?, errorCode: Int) {
+                            if (id == utteranceId && continuation.isActive) {
+                                continuation.resume(false)
+                            }
+                        }
+                    }
+                )
+                val params = Bundle().apply {
+                    putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, utteranceId)
+                }
+                val queued = engine.synthesizeToFile(clean, params, file, utteranceId)
+                if (queued != TextToSpeech.SUCCESS && continuation.isActive) {
+                    continuation.resume(false)
+                }
+            }
+        }
+        return if (completed == true && file.exists() && file.length() > 0) {
+            Result.success(file)
+        } else {
+            Result.failure(
+                IllegalStateException("a síntese de voz não concluiu a tempo")
+            )
+        }
+    }
+
+    /** Garante o TTS inicializado (pt-BR) ou devolve null. */
+    private suspend fun ensureTts(): TextToSpeech? {
+        val existing = tts
+        if (existing != null && ttsReady) return existing
+        return withTimeoutOrNull(10_000) {
+            suspendCancellableCoroutine<TextToSpeech?> { continuation ->
+                tts = TextToSpeech(appContext) { status ->
+                    if (status == TextToSpeech.SUCCESS) {
+                        tts?.language = Locale("pt", "BR")
+                        ttsReady = true
+                        if (continuation.isActive) continuation.resume(tts)
+                    } else {
+                        if (continuation.isActive) continuation.resume(null)
+                    }
+                }
+            }
         }
     }
 
