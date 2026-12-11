@@ -1,7 +1,49 @@
 package com.bbs.ai.data.api
 
-/** Uma mensagem no formato do padrão OpenAI Chat Completions. */
-data class ApiMessage(val role: String, val content: String)
+/**
+ * Uma mensagem no formato do padrão OpenAI Chat Completions.
+ *
+ * Além de texto simples, suporta o ciclo de ferramentas (function calling):
+ * - mensagem do assistente com [toolCalls] (ele pede para executar ferramentas);
+ * - mensagem com role "tool" e [toolCallId] (resultado de uma ferramenta).
+ */
+data class ApiMessage(
+    val role: String,
+    val content: String,
+    val toolCalls: List<ToolCall> = emptyList(),
+    val toolCallId: String? = null
+)
 
-/** Erro já traduzido para o usuário (pt-BR). */
-class ApiException(message: String) : Exception(message)
+/** Um pedido do modelo para executar uma ferramenta. */
+data class ToolCall(
+    val id: String,
+    val name: String,
+    /** Argumentos em JSON (texto), como o provedor devolve. */
+    val argumentsJson: String
+)
+
+/** Definição de uma ferramenta oferecida ao modelo. */
+data class ToolDefinition(
+    val name: String,
+    val description: String,
+    /** JSON Schema dos parâmetros, em texto. */
+    val parametersSchemaJson: String
+)
+
+/** Resposta completa do provedor: texto e/ou pedidos de ferramenta. */
+data class ChatResult(
+    val content: String?,
+    val toolCalls: List<ToolCall>,
+    val finishReason: String?
+)
+
+/**
+ * Erro já traduzido para o usuário (pt-BR).
+ * [httpCode] e [providerMessage] guardam o detalhe técnico para o agente
+ * decidir alternativas (ex.: modelo sem suporte a ferramentas).
+ */
+class ApiException(
+    message: String,
+    val httpCode: Int? = null,
+    val providerMessage: String? = null
+) : Exception(message)
