@@ -138,7 +138,29 @@ open class ChatCompletionsClient(
             // Conteúdo: sempre presente para role "tool" e mensagens comuns.
             // Na mensagem do assistente que só pede ferramentas, alguns
             // provedores preferem a ausência do campo a um texto vazio.
-            if (message.content.isNotBlank() || message.toolCalls.isEmpty()) {
+            if (message.imageBase64 != null) {
+                // Formato de visão do padrão OpenAI: texto + imagem.
+                put(
+                    "content",
+                    JSONArray()
+                        .put(
+                            JSONObject()
+                                .put("type", "text")
+                                .put("text", message.content)
+                        )
+                        .put(
+                            JSONObject()
+                                .put("type", "image_url")
+                                .put(
+                                    "image_url",
+                                    JSONObject().put(
+                                        "url",
+                                        "data:image/jpeg;base64," + message.imageBase64
+                                    )
+                                )
+                        )
+                )
+            } else if (message.content.isNotBlank() || message.toolCalls.isEmpty()) {
                 put("content", message.content)
             }
             if (message.toolCalls.isNotEmpty()) {

@@ -11,7 +11,9 @@ data class ApiMessage(
     val role: String,
     val content: String,
     val toolCalls: List<ToolCall> = emptyList(),
-    val toolCallId: String? = null
+    val toolCallId: String? = null,
+    /** Imagem JPEG em base64 (visão), enviada como image_url data URI. */
+    val imageBase64: String? = null
 )
 
 /** Um pedido do modelo para executar uma ferramenta. */
