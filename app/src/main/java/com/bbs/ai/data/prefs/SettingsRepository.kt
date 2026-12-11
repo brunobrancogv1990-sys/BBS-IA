@@ -83,8 +83,8 @@ data class AiSettings(
         // provedor que preferir nas configurações (ex.: Groq).
         const val DEFAULT_BASE_URL =
             "https://generativelanguage.googleapis.com/v1beta/openai/"
-        const val DEFAULT_MODEL = "gemini-2.5-flash"
-        const val DEFAULT_VISION_MODEL = "gemini-2.5-flash"
+        const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
+        const val DEFAULT_VISION_MODEL = "gemini-3.5-flash-lite"
         const val DEFAULT_SYSTEM_PROMPT = ""
         /**
          * URL padrão do servidor da BBS IA — ÚNICO lugar para trocar
@@ -93,7 +93,7 @@ data class AiSettings(
          * nenhum servidor é fingido antes de existir de verdade. O
          * Bruno também pode colar o endereço nas Configurações.
          */
-        const val DEFAULT_BACKEND_URL = ""
+        const val DEFAULT_BACKEND_URL = "https://bbs-ia-backend.vercel.app"
         const val DEFAULT_MAX_MISSION_STEPS = 40
         const val DEFAULT_MAX_MISSION_MINUTES = 30
     }
