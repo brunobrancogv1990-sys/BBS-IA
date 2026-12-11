@@ -123,8 +123,14 @@ class ShareTextTool(private val context: Context) : AiTool {
     override fun describeAction(arguments: JSONObject): String =
         "Compartilhar texto: \"${arguments.optString("texto").take(80)}\" (você escolhe o destino)."
 
-    override suspend fun execute(arguments: JSONObject): ToolResult =
-        withContext(Dispatchers.Main) {
+    override suspend fun execute(arguments: JSONObject): ToolResult {
+        if (com.bbs.ai.domain.missions.ExecutionContext.backgroundMode) {
+            throw com.bbs.ai.domain.missions.MissionPauseException(
+                "Compartilhar precisa de você escolhendo o destino na tela. " +
+                    "A missão pausou aqui; o conteúdo já preparado está salvo."
+            )
+        }
+        return withContext(Dispatchers.Main) {
             val text = arguments.requireString("texto")
             try {
                 val intent = Intent(Intent.ACTION_SEND).apply {
@@ -142,6 +148,7 @@ class ShareTextTool(private val context: Context) : AiTool {
                 ToolResult.error("Não consegui abrir o compartilhamento: ${e.message}")
             }
         }
+    }
 }
 
 class DialTool(private val context: Context) : AiTool {
