@@ -1,6 +1,6 @@
 name: Build APK
 
-# Compila o BBS AI e publica o APK (debug) como artefato.
+# Compila o BBS IA e publica o APK (debug) como artefato.
 # Dispara em todo push para a branch main e também manualmente.
 on:
   push:
@@ -22,6 +22,10 @@ jobs:
 
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # Pacotes explícitos: o padrão da action inclui o pacote 'tools',
+          # removido do repositório do Google (causava "Failed to find package 'tools'").
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
 
       - name: Cache do Gradle
         uses: actions/cache@v4
