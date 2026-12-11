@@ -5,6 +5,7 @@ import com.bbs.ai.data.api.ApiMessage
 import com.bbs.ai.data.api.ChatCompletionsClient
 import com.bbs.ai.data.api.ToolDefinition
 import com.bbs.ai.data.prefs.AiSettings
+import com.bbs.ai.domain.missions.ExecutionContext
 import com.bbs.ai.domain.missions.MissionPauseException
 import com.bbs.ai.domain.tools.AiTool
 import com.bbs.ai.domain.tools.ToolResult
@@ -65,6 +66,36 @@ class AgentEngine(
         maxExecutions: Int,
         deadlineMillis: Long
     ): String {
+        // Registra os controles desta execução para a delegação a
+        // agentes especializados usar o mesmo portão/painel.
+        val previousConfirm = ExecutionContext.confirmHandler
+        val previousEvent = ExecutionContext.eventHandler
+        val previousSettings = ExecutionContext.currentSettings
+        ExecutionContext.confirmHandler = confirm
+        ExecutionContext.eventHandler = onEvent
+        ExecutionContext.currentSettings = settings
+        try {
+            return runInternal(
+                settings, systemPrompt, history, conversationId,
+                onEvent, confirm, maxExecutions, deadlineMillis
+            )
+        } finally {
+            ExecutionContext.confirmHandler = previousConfirm
+            ExecutionContext.eventHandler = previousEvent
+            ExecutionContext.currentSettings = previousSettings
+        }
+    }
+
+    private suspend fun runInternal(
+        settings: AiSettings,
+        systemPrompt: String,
+        history: List<ApiMessage>,
+        conversationId: Long?,
+        onEvent: (AgentEvent) -> Unit,
+        confirm: suspend (descricao: String) -> ConfirmationDecision,
+        maxExecutions: Int,
+        deadlineMillis: Long
+    ): String {
         val messages = mutableListOf<ApiMessage>()
         messages.add(ApiMessage("system", systemPrompt))
         messages.addAll(history)
@@ -97,7 +128,7 @@ class AgentEngine(
 
             val result = try {
                 apiClient.chatWithTools(
-                    baseUrl = settings.baseUrl,
+                    baseUrl = settings.effectiveBaseUrl,
                     apiKey = settings.effectiveApiKey,
                     model = settings.model,
                     messages = messages,
