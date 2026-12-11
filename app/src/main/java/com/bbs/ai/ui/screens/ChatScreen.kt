@@ -1,5 +1,9 @@
 package com.bbs.ai.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,16 +13,31 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -26,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,32 +53,61 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.bbs.ai.domain.agents.ConfirmationDecision
 import com.bbs.ai.domain.model.ChatMessage
 import com.bbs.ai.domain.model.Role
+import com.bbs.ai.ui.ChatViewModel
+import com.bbs.ai.ui.PanelStatus
+import com.bbs.ai.ui.PanelStep
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatScreen(
-    messages: List<ChatMessage>,
-    isLoading: Boolean,
-    error: String?,
-    onSend: (String) -> Unit,
-    onClearError: () -> Unit
-) {
+fun ChatScreen(viewModel: ChatViewModel) {
+    val messages by viewModel.messages.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+    val error by viewModel.error.collectAsState()
+    val panelSteps by viewModel.panelSteps.collectAsState()
+    val pendingConfirmation by viewModel.pendingConfirmation.collectAsState()
+    val isListening by viewModel.isListening.collectAsState()
+    val voiceText by viewModel.voiceText.collectAsState()
+
     var input by remember { mutableStateOf("") }
+    var micDenied by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            scope.launch { listState.animateScrollToItem(messages.size - 1) }
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.startVoiceInput()
+        } else {
+            micDenied = true
+        }
+    }
+
+    // Texto reconhecido por voz vai para o campo, para o Bruno conferir e enviar.
+    LaunchedEffect(voiceText) {
+        voiceText?.let { text ->
+            input = text
+            viewModel.clearVoiceText()
+        }
+    }
+
+    LaunchedEffect(messages.size, panelSteps.size) {
+        val total = messages.size + if (panelSteps.isNotEmpty()) 1 else 0
+        if (total > 0) {
+            scope.launch { listState.animateScrollToItem(total - 1) }
         }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        if (messages.isEmpty()) {
+        if (messages.isEmpty() && panelSteps.isEmpty()) {
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -68,13 +117,16 @@ fun ChatScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "Olá! Eu sou o BBS AI.",
+                    text = "Olá! Eu sou a BBS IA.",
                     style = MaterialTheme.typography.headlineSmall
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Pergunte qualquer coisa: explicar um assunto, escrever um texto, " +
-                        "planejar uma ideia ou organizar uma tarefa.",
+                    text = "Não sou só um chat: eu executo. Peça, por exemplo:\n" +
+                        "“Pesquise na web e resuma as opções”\n" +
+                        "“Crie um documento em PDF com este texto”\n" +
+                        "“Abra o WhatsApp”\n" +
+                        "“Lembre que eu prefiro respostas curtas”",
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
@@ -87,23 +139,15 @@ fun ChatScreen(
                 contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(messages) { message -> MessageBubble(message) }
-                if (isLoading) {
+                items(messages) { message ->
+                    MessageBubble(
+                        message = message,
+                        onSpeak = { viewModel.speak(message.content) }
+                    )
+                }
+                if (panelSteps.isNotEmpty() || isLoading) {
                     item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Start
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant
-                            ) {
-                                Text(
-                                    text = "BBS AI está digitando…",
-                                    modifier = Modifier.padding(12.dp)
-                                )
-                            }
-                        }
+                        ExecutionPanel(steps = panelSteps, isRunning = isLoading)
                     }
                 }
             }
@@ -127,9 +171,18 @@ fun ChatScreen(
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    TextButton(onClick = onClearError) { Text("OK") }
+                    TextButton(onClick = { viewModel.clearError() }) { Text("OK") }
                 }
             }
+        }
+
+        if (isListening) {
+            Text(
+                text = "Ouvindo… fale agora",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+            )
         }
 
         Row(
@@ -138,29 +191,199 @@ fun ChatScreen(
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            IconButton(
+                onClick = {
+                    if (isListening) {
+                        viewModel.stopVoiceInput()
+                    } else {
+                        val granted = ContextCompat.checkSelfPermission(
+                            context, Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (granted) {
+                            viewModel.startVoiceInput()
+                        } else {
+                            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    }
+                }
+            ) {
+                Icon(
+                    Icons.Default.Mic,
+                    contentDescription = "Falar por voz",
+                    tint = if (isListening) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    }
+                )
+            }
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("Digite sua mensagem…") },
+                placeholder = { Text("Dê uma ordem ou faça uma pergunta…") },
                 maxLines = 5
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Button(
-                onClick = {
-                    if (input.isNotBlank()) {
-                        onSend(input)
-                        input = ""
+            if (isLoading) {
+                Button(onClick = { viewModel.cancelRun() }) {
+                    Icon(Icons.Default.Stop, contentDescription = "Parar")
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Parar")
+                }
+            } else {
+                Button(
+                    onClick = {
+                        if (input.isNotBlank()) {
+                            viewModel.sendMessage(input)
+                            input = ""
+                        }
+                    },
+                    enabled = input.isNotBlank()
+                ) {
+                    Icon(Icons.Default.Send, contentDescription = "Enviar")
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Enviar")
+                }
+            }
+        }
+    }
+
+    // Portão de autorização: ação sensível espera a decisão do Bruno.
+    pendingConfirmation?.let { pending ->
+        AlertDialog(
+            onDismissRequest = {
+                viewModel.answerConfirmation(ConfirmationDecision.CANCELAR)
+            },
+            icon = { Icon(Icons.Default.Lock, contentDescription = null) },
+            title = { Text("Preciso da sua autorização") },
+            text = {
+                Text(
+                    pending.descricao +
+                        "\n\nVocê pode autorizar só desta vez, permitir durante " +
+                        "esta tarefa, ou cancelar esta ação."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.answerConfirmation(ConfirmationDecision.CONFIRMAR)
                     }
-                },
-                enabled = input.isNotBlank() && !isLoading
-            ) { Text("Enviar") }
+                ) { Text("Confirmar") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        onClick = {
+                            viewModel.answerConfirmation(
+                                ConfirmationDecision.PERMITIR_NA_EXECUCAO
+                            )
+                        }
+                    ) { Text("Permitir nesta tarefa") }
+                    TextButton(
+                        onClick = {
+                            viewModel.answerConfirmation(ConfirmationDecision.CANCELAR)
+                        }
+                    ) { Text("Cancelar") }
+                }
+            }
+        )
+    }
+
+    if (micDenied) {
+        AlertDialog(
+            onDismissRequest = { micDenied = false },
+            title = { Text("Microfone sem permissão") },
+            text = {
+                Text(
+                    "Para falar com a BBS IA por voz, autorize o microfone. " +
+                        "Você pode liberar na tela Permissões do aplicativo."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { micDenied = false }) { Text("Entendi") }
+            }
+        )
+    }
+}
+
+/** Painel de execução: plano, passos, resultados e problemas em tempo real. */
+@Composable
+private fun ExecutionPanel(steps: List<PanelStep>, isRunning: Boolean) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Execução",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f)
+                )
+                if (isRunning) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp))
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            if (steps.isEmpty() && isRunning) {
+                Text(
+                    text = "Entendendo a ordem e planejando…",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+            steps.forEach { step ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 3.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    StepIcon(step.status)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = step.texto,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun MessageBubble(message: ChatMessage) {
+private fun StepIcon(status: PanelStatus) {
+    val modifier = Modifier.size(18.dp)
+    when (status) {
+        PanelStatus.PLANO -> Icon(
+            Icons.Default.Info, contentDescription = "Plano", modifier = modifier,
+            tint = MaterialTheme.colorScheme.primary
+        )
+        PanelStatus.EXECUTANDO -> CircularProgressIndicator(modifier = modifier)
+        PanelStatus.OK -> Icon(
+            Icons.Default.CheckCircle, contentDescription = "Concluído", modifier = modifier,
+            tint = MaterialTheme.colorScheme.secondary
+        )
+        PanelStatus.ERRO -> Icon(
+            Icons.Default.Error, contentDescription = "Erro", modifier = modifier,
+            tint = MaterialTheme.colorScheme.error
+        )
+        PanelStatus.AUTORIZACAO -> Icon(
+            Icons.Default.Lock, contentDescription = "Autorização", modifier = modifier,
+            tint = MaterialTheme.colorScheme.primary
+        )
+        PanelStatus.PROBLEMA -> Icon(
+            Icons.Default.Warning, contentDescription = "Problema", modifier = modifier,
+            tint = MaterialTheme.colorScheme.error
+        )
+    }
+}
+
+@Composable
+private fun MessageBubble(message: ChatMessage, onSpeak: () -> Unit) {
     val isUser = message.role == Role.USER
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -173,17 +396,30 @@ private fun MessageBubble(message: ChatMessage) {
             } else {
                 MaterialTheme.colorScheme.surfaceVariant
             },
-            modifier = Modifier.widthIn(max = 300.dp)
+            modifier = Modifier.widthIn(max = 320.dp)
         ) {
-            Text(
-                text = message.content,
-                modifier = Modifier.padding(12.dp),
-                color = if (isUser) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+            Column(modifier = Modifier.padding(12.dp)) {
+                Text(
+                    text = message.content,
+                    color = if (isUser) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+                if (!isUser) {
+                    IconButton(
+                        onClick = onSpeak,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.VolumeUp,
+                            contentDescription = "Ouvir resposta",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
-            )
+            }
         }
     }
 }

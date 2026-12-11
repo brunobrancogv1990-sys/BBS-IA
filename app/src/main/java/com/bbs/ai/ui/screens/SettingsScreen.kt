@@ -14,6 +14,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -44,6 +46,7 @@ fun SettingsScreen(
     var systemPrompt by remember {
         mutableStateOf(settings?.systemPrompt ?: AiSettings.DEFAULT_SYSTEM_PROMPT)
     }
+    var voiceReplies by remember { mutableStateOf(settings?.voiceReplies ?: false) }
     var showKey by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -56,8 +59,17 @@ fun SettingsScreen(
             model = it.model
             apiKey = it.apiKey
             systemPrompt = it.systemPrompt
+            voiceReplies = it.voiceReplies
         }
     }
+
+    fun currentSettings() = AiSettings(
+        baseUrl = baseUrl,
+        model = model,
+        apiKey = apiKey,
+        systemPrompt = systemPrompt,
+        voiceReplies = voiceReplies
+    )
 
     Column(
         modifier = Modifier
@@ -67,8 +79,9 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "Configure o provedor de inteligência artificial. O BBS AI funciona com " +
-                "qualquer serviço compatível com o padrão OpenAI Chat Completions.",
+            text = "Configure o cérebro da BBS IA: qualquer serviço compatível com o " +
+                "padrão OpenAI Chat Completions. Para executar tarefas de verdade, " +
+                "escolha um modelo com suporte a ferramentas (function calling).",
             style = MaterialTheme.typography.bodyMedium
         )
 
@@ -76,7 +89,7 @@ fun SettingsScreen(
             value = baseUrl,
             onValueChange = { baseUrl = it },
             label = { Text("Endereço do provedor (base URL)") },
-            placeholder = { Text("Ex.: https://api.openai.com/v1") },
+            placeholder = { Text("Ex.: https://api.groq.com/openai/v1") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
@@ -85,7 +98,7 @@ fun SettingsScreen(
             value = model,
             onValueChange = { model = it },
             label = { Text("Modelo") },
-            placeholder = { Text("Ex.: gpt-4o-mini") },
+            placeholder = { Text("Ex.: llama-3.3-70b-versatile") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
@@ -110,12 +123,32 @@ fun SettingsScreen(
         OutlinedTextField(
             value = systemPrompt,
             onValueChange = { systemPrompt = it },
-            label = { Text("Instrução do assistente (opcional)") },
-            placeholder = { Text("Ex.: Responda sempre em português e de forma simples.") },
+            label = { Text("Instrução extra para a BBS IA (opcional)") },
+            placeholder = { Text("Ex.: Seja direto e explique de forma simples.") },
             modifier = Modifier.fillMaxWidth(),
             minLines = 2,
             maxLines = 5
         )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Responder por voz",
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                Text(
+                    text = "A BBS IA lê a resposta final em voz alta (português).",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            Switch(
+                checked = voiceReplies,
+                onCheckedChange = { voiceReplies = it }
+            )
+        }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
@@ -123,7 +156,7 @@ fun SettingsScreen(
                     scope.launch {
                         busy = true
                         status = null
-                        val result = onSave(AiSettings(baseUrl, model, apiKey, systemPrompt))
+                        val result = onSave(currentSettings())
                         status = if (result.isSuccess) {
                             "Configurações salvas."
                         } else {
@@ -140,8 +173,7 @@ fun SettingsScreen(
                     scope.launch {
                         busy = true
                         status = "Testando…"
-                        val current = AiSettings(baseUrl, model, apiKey, systemPrompt)
-                        val result = onTest(current)
+                        val result = onTest(currentSettings())
                         status = if (result.isSuccess) {
                             "Conexão funcionando! O provedor respondeu."
                         } else {
@@ -155,6 +187,20 @@ fun SettingsScreen(
         }
 
         status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+
+        Text(
+            text = "Opções gratuitas ou baratas (crie a conta e pegue a chave no site " +
+                "do provedor):\n" +
+                "• Groq (grátis): https://api.groq.com/openai/v1\n" +
+                "• Google Gemini (grátis no AI Studio): " +
+                "https://generativelanguage.googleapis.com/v1beta/openai/\n" +
+                "• OpenRouter (modelos :free): https://openrouter.ai/api/v1\n" +
+                "• Cerebras (grátis): https://api.cerebras.ai/v1\n" +
+                "• OpenAI (pago): https://api.openai.com/v1\n\n" +
+                "Atenção: nem todo modelo sabe usar ferramentas. Se o modelo não " +
+                "suportar, a BBS IA avisa e responde só com conversa.",
+            style = MaterialTheme.typography.bodySmall
+        )
 
         Text(
             text = "Sua chave de API fica guardada apenas neste aparelho, criptografada. " +
