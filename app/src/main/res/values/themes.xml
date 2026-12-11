@@ -1,5 +1,5 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Tema base do BBS AI (Material 3). As cores do Material 3 são aplicadas pelo tema Compose em código. -->
+    <!-- Tema base do BBS IA (Material 3). As cores do Material 3 são aplicadas pelo tema Compose em código. -->
     <style name="Theme.BbsAi" parent="android:Theme.Material.NoActionBar">
         <item name="android:statusBarColor">@color/bbs_navy</item>
         <item name="android:navigationBarColor">@color/bbs_navy</item>
