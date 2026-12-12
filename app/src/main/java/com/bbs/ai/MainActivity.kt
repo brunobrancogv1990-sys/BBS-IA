@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -108,6 +109,7 @@ class MainActivity : ComponentActivity() {
                 val settings by viewModel.settings.collectAsState()
 
                 Scaffold(
+                    modifier = Modifier.imePadding(),
                     bottomBar = {
                         NavigationBar {
                             NavigationBarItem(
