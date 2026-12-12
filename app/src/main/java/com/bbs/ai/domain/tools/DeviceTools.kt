@@ -55,10 +55,64 @@ class OpenAppTool(private val context: Context) : AiTool {
     override suspend fun execute(arguments: JSONObject): ToolResult =
         withContext(Dispatchers.Main) {
             val query = arguments.requireString("nome").trim()
+            // Apelidos conhecidos: o nome falado nem sempre é o nome do
+            // aplicativo na tela (ex.: "99" pode vir como "aplicativo 99").
+            val apelidos = mapOf(
+                "99" to "com.taxis99",
+                "noventa e nove" to "com.taxis99",
+                "99 motorista" to "com.taxis99.driver",
+                "99 driver" to "com.taxis99.driver",
+                "ifood" to "br.com.brainweb.ifood",
+                "ifood entregador" to "br.com.ifood.driver.app",
+                "entregador ifood" to "br.com.ifood.driver.app",
+                "whatsapp" to "com.whatsapp",
+                "instagram" to "com.instagram.android",
+                "shopee" to "com.shopee.br",
+                "tiktok" to "com.zhiliaoapp.musically",
+                "youtube" to "com.google.android.youtube",
+                "gmail" to "com.google.android.gm",
+                "chrome" to "com.android.chrome",
+                "mercado livre" to "com.mercadolibre",
+                "mercado pago" to "com.mercadopago.wallet",
+                "nubank" to "com.nu.production",
+                "picpay" to "com.picpay",
+                "uber" to "com.ubercab",
+                "uber motorista" to "com.ubercab.driver",
+                "facebook" to "com.facebook.katana",
+                "telegram" to "org.telegram.messenger",
+                "banco do brasil" to "br.com.bb.android",
+                "caixa" to "br.com.gabba.Caixa",
+                "bradesco" to "com.bradesco",
+                "itau" to "com.itau",
+                "santander" to "com.santander.app"
+            )
+            val normalizado = query.lowercase()
+                .replace("aplicativo", "").replace("app", "")
+                .replace(Regex("\\s+"), " ").trim()
+            val pacoteConhecido = apelidos[normalizado]
+                ?: apelidos.entries.firstOrNull {
+                    normalizado.contains(it.key)
+                }?.value
+            if (pacoteConhecido != null) {
+                val intentDireto = context.packageManager
+                    .getLaunchIntentForPackage(pacoteConhecido)
+                if (intentDireto != null) {
+                    intentDireto.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(intentDireto)
+                    return@withContext ToolResult.ok(
+                        "Aplicativo aberto: $query ($pacoteConhecido)."
+                    )
+                }
+            }
             val apps = withContext(Dispatchers.IO) { launchableApps(context) }
             val match = apps.firstOrNull { it.packageName.equals(query, ignoreCase = true) }
                 ?: apps.firstOrNull { it.label.equals(query, ignoreCase = true) }
                 ?: apps.firstOrNull { it.label.contains(query, ignoreCase = true) }
+                ?: apps.firstOrNull {
+                    normalizado.isNotBlank() &&
+                        (it.label.lowercase().contains(normalizado) ||
+                            normalizado.contains(it.label.lowercase()))
+                }
                 ?: return@withContext ToolResult.error(
                     "Aplicativo \"$query\" não encontrado no celular. " +
                         "Use listar_aplicativos para ver os nomes exatos."

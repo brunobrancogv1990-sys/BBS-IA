@@ -45,7 +45,7 @@ suspend fun downloadGeneratedImage(
     val encoded = URLEncoder.encode(prompt, "UTF-8").replace("+", "%20")
     val seed = (prompt.hashCode() and 0x7fffffff) % 100000
     val url = "https://image.pollinations.ai/prompt/$encoded" +
-        "?width=$width&height=$height&nologo=true&seed=$seed"
+        "?width=$width&height=$height&nologo=true&seed=$seed&model=turbo&referrer=bbs-ia"
     // O serviço gratuito limita pedidos seguidos (HTTP 402/429): tenta
     // de novo com espera crescente antes de desistir.
     var ultimoErro = ""
