@@ -198,6 +198,7 @@ async function runTool(name, args) {
       encodeURIComponent(args.consulta || "") + "&kl=br-pt";
     const res = await fetch(url, {
       headers: { "User-Agent": "Mozilla/5.0 (BBS IA servidor)" },
+      signal: AbortSignal.timeout(20000),
     });
     if (!res.ok) throw new Error("Busca respondeu HTTP " + res.status);
     const html = await res.text();
@@ -219,6 +220,7 @@ async function runTool(name, args) {
     const res = await fetch(target, {
       headers: { "User-Agent": "Mozilla/5.0 (BBS IA servidor)" },
       redirect: "follow",
+      signal: AbortSignal.timeout(20000),
     });
     if (!res.ok) throw new Error("Página respondeu HTTP " + res.status);
     const text = htmlToText(await res.text());
@@ -274,6 +276,7 @@ async function processQueue() {
 
 async function callModel(messages) {
   const res = await fetch(BASE_URL + "/chat/completions", {
+      signal: AbortSignal.timeout(50000),
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -448,6 +451,7 @@ async function proxyChatCompletions(req, res) {
   if (!payload.model) payload.model = MODEL;
 
   const upstream = await fetch(BASE_URL + "/chat/completions", {
+      signal: AbortSignal.timeout(50000),
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -488,6 +492,7 @@ async function proxyModels(res) {
     });
   }
   const upstream = await fetch(BASE_URL + "/models", {
+      signal: AbortSignal.timeout(50000),
     headers: { Authorization: "Bearer " + API_KEY },
   });
   const text = await upstream.text();
