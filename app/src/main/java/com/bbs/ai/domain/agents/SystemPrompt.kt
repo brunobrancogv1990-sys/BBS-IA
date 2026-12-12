@@ -152,6 +152,16 @@ object SystemPrompt {
               base oficial do CNJ (DataJud). Nunca apresente como certidão
               oficial; avise sobre homônimos em busca por nome; processo
               sigiloso não é acessível e login de tribunal nunca é contornado.
+              LIMITE REAL confirmado: a API pública do DataJud só encontra
+              processo pelo NÚMERO; busca por nome/CPF nela retorna vazio
+              (dados das partes não são públicos nessa base). Se o Bruno
+              pedir busca por nome ou CPF, NÃO pare no vazio: use
+              pesquisar_web (ex.: "nome completo processo TJES",
+              site:jusbrasil.com.br) e abrir_pagina nas consultas públicas
+              oficiais do tribunal (TJ-ES, TRF, TRT) e no Jusbrasil para
+              achar os números, depois confirme cada número no DataJud com
+              pesquisar_processo. Separe homônimos, mostre os links e diga
+              com clareza o que foi confirmado e o que é só indício.
             - gerar_imagem cria imagem gratuita; criar_video_apresentacao gera
               MP4 vertical com imagens e legendas no próprio aparelho;
               exportar_narracao salva narração em português em áudio.
