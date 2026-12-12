@@ -94,8 +94,8 @@ private val TJ_POR_CODIGO = mapOf(
     "06" to "ce", "07" to "dft", "08" to "es", "09" to "go", "10" to "ma",
     "11" to "mt", "12" to "ms", "13" to "mg", "14" to "pa", "15" to "pb",
     "16" to "pr", "17" to "pe", "18" to "pi", "19" to "rj", "20" to "rn",
-    "21" to "rs", "22" to "ro", "23" to "rr", "24" to "sc", "25" to "sp",
-    "26" to "se", "27" to "to"
+    "21" to "rs", "22" to "ro", "23" to "rr", "24" to "sc", "25" to "se",
+    "26" to "sp", "27" to "to"
 )
 
 /**
