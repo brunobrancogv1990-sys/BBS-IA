@@ -31,7 +31,7 @@ object DataJud {
      * Pública por design — não é segredo nem credencial pessoal.
      * Se o CNJ trocar, o Bruno cola a nova em Configurações.
      */
-    const val PUBLIC_API_KEY = "cDZHYzlZa0JadVREZDJCendQbXY6SkJlTzNjLV9TRENyQk1RdnFKZGRQdw=="
+    const val PUBLIC_API_KEY = "TXpyMllLSUJIOW84aDU4bldtY2M6ZnQxaTN0WkxRcENaanQzWU9aRGw2dw=="
 
     const val WIKI_ACESSO = "https://datajud-wiki.cnj.jus.br/api-publica/acesso"
 }
