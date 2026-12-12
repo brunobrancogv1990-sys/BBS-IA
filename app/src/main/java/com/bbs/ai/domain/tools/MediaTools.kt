@@ -46,27 +46,43 @@ suspend fun downloadGeneratedImage(
     val seed = (prompt.hashCode() and 0x7fffffff) % 100000
     val url = "https://image.pollinations.ai/prompt/$encoded" +
         "?width=$width&height=$height&nologo=true&seed=$seed"
-    val request = Request.Builder().url(url)
-        .header("User-Agent", "BBS-IA/4.0 (Android)")
-        .build()
-    mediaHttpClient().newCall(request).execute().use { response ->
-        if (!response.isSuccessful) {
-            throw IllegalStateException(
-                "O serviço gratuito de imagens respondeu com erro " +
-                    "HTTP ${response.code}. Tente de novo em alguns minutos " +
-                    "ou simplifique a descrição."
-            )
+    // O serviço gratuito limita pedidos seguidos (HTTP 402/429): tenta
+    // de novo com espera crescente antes de desistir.
+    var ultimoErro = ""
+    for (tentativa in 1..4) {
+        if (tentativa > 1) {
+            kotlinx.coroutines.delay(12_000L * (tentativa - 1))
         }
-        val bytes = response.body?.bytes()
-            ?: throw IllegalStateException("O serviço de imagens não devolveu a imagem.")
-        if (bytes.size < 1000 || BitmapFactory.decodeByteArray(bytes, 0, bytes.size) == null) {
-            throw IllegalStateException(
-                "O serviço de imagens devolveu algo que não é uma imagem válida. " +
-                    "Tente de novo ou mude a descrição."
-            )
+        val request = Request.Builder().url(url)
+            .header("User-Agent", "BBS-IA/4.0 (Android)")
+            .build()
+        try {
+            val resultado = mediaHttpClient().newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    ultimoErro = "HTTP ${response.code}"
+                    null
+                } else {
+                    val bytes = response.body?.bytes()
+                    if (bytes == null || bytes.size < 1000 ||
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size) == null
+                    ) {
+                        ultimoErro = "resposta que não é imagem válida"
+                        null
+                    } else {
+                        bytes
+                    }
+                }
+            }
+            if (resultado != null) return@withContext resultado
+        } catch (e: Exception) {
+            ultimoErro = e.message ?: "falha de conexão"
         }
-        bytes
     }
+    throw IllegalStateException(
+        "O serviço gratuito de imagens não respondeu após 4 tentativas " +
+            "($ultimoErro). Tente de novo em alguns minutos ou " +
+            "simplifique a descrição."
+    )
 }
 
 fun slugifyFileName(text: String, fallback: String): String {
