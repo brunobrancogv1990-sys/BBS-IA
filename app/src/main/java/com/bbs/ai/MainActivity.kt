@@ -112,7 +112,7 @@ class MainActivity : ComponentActivity() {
                                 icon = {
                                     Icon(Icons.Default.Chat, contentDescription = "Chat")
                                 },
-                                label = { Text("Chat") }
+                                label = { Text("Chat", maxLines = 1, softWrap = false) }
                             )
                             NavigationBarItem(
                                 selected = screen == Screen.MISSIONS,
@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity() {
                                         contentDescription = "Missões"
                                     )
                                 },
-                                label = { Text("Missões") }
+                                label = { Text("Missões", maxLines = 1, softWrap = false) }
                             )
                             NavigationBarItem(
                                 selected = screen == Screen.AGENTS,
@@ -131,7 +131,7 @@ class MainActivity : ComponentActivity() {
                                 icon = {
                                     Icon(Icons.Default.Groups, contentDescription = "Agentes")
                                 },
-                                label = { Text("Agentes") }
+                                label = { Text("Agentes", maxLines = 1, softWrap = false) }
                             )
                             NavigationBarItem(
                                 selected = screen == Screen.JUDICIAL,
@@ -139,7 +139,7 @@ class MainActivity : ComponentActivity() {
                                 icon = {
                                     Icon(Icons.Default.Gavel, contentDescription = "Judicial")
                                 },
-                                label = { Text("Judicial") }
+                                label = { Text("Judicial", maxLines = 1, softWrap = false) }
                             )
                             NavigationBarItem(
                                 selected = screen == Screen.FILES,
@@ -147,13 +147,13 @@ class MainActivity : ComponentActivity() {
                                 icon = {
                                     Icon(Icons.Default.Folder, contentDescription = "Arquivos")
                                 },
-                                label = { Text("Arquivos") }
+                                label = { Text("Arquivos", maxLines = 1, softWrap = false) }
                             )
                         }
                     },
                     topBar = {
                         TopAppBar(
-                            title = { Text("BBS IA") },
+                            title = { Text("BBS IA", maxLines = 1, softWrap = false) },
                             actions = {
                                 IconButton(onClick = {
                                     viewModel.newChat()
