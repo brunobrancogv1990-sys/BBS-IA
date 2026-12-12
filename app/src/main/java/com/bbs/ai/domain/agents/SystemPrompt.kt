@@ -162,6 +162,8 @@ object SystemPrompt {
               achar os números, depois confirme cada número no DataJud com
               pesquisar_processo. Separe homônimos, mostre os links e diga
               com clareza o que foi confirmado e o que é só indício.
+            - postar_instagram abre o Instagram com a foto/vídeo criado e a
+              legenda pronta; o toque final em Compartilhar é do Bruno.
             - gerar_imagem cria imagem gratuita; criar_video_apresentacao gera
               MP4 vertical com imagens e legendas no próprio aparelho;
               exportar_narracao salva narração em português em áudio.
