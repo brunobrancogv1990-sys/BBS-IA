@@ -278,6 +278,17 @@ class ChatViewModel(
                     confirm = { descricao -> awaitConfirmation(descricao) }
                 )
                 chatRepository.addMessage(conversationId, Role.ASSISTANT, reply)
+                // Trabalho com ferramentas vira registro em Missões, para
+                // o Bruno ver o histórico do que foi executado.
+                if (_panelSteps.value.any { it.ferramenta != null }) {
+                    runCatching {
+                        missionRepository.recordCompletedMission(
+                            objective = content,
+                            report = reply,
+                            conversationId = conversationId
+                        )
+                    }
+                }
                 if (settings.voiceReplies) {
                     voiceManager.speak(reply)
                 }
