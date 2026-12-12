@@ -1,6 +1,10 @@
 package com.bbs.ai.domain.tools
 
+import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
+import android.content.Context
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
@@ -10,6 +14,7 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import androidx.core.content.FileProvider
 import com.bbs.ai.voice.VoiceManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -499,5 +504,85 @@ class ExportNarrationTool(
                 )
             }
         )
+    }
+}
+
+/**
+ * postar_instagram: abre o Instagram já com a foto/vídeo criado e a
+ * legenda pronta, na tela de publicação. O toque final em "Compartilhar"
+ * é do Bruno (o Instagram não permite publicar por fora sem a API
+ * oficial dele) — nada é publicado sem ele ver e confirmar.
+ */
+class PostInstagramTool(
+    private val context: Context,
+    private val workspace: FileWorkspace
+) : AiTool {
+    override val name = "postar_instagram"
+    override val description =
+        "Abre o Instagram com uma foto ou vídeo já criado (arquivo da pasta " +
+            "do aplicativo, ex.: videos/meu-video.mp4 ou imagens/foto.jpg) e " +
+            "a legenda pronta, na tela de publicação. Use depois de criar o " +
+            "conteúdo quando o Bruno pedir para postar. O toque final em " +
+            "Compartilhar é dele."
+    override val parametersSchema = """
+        {"type":"object","properties":{
+          "arquivo":{"type":"string","description":"Caminho do arquivo criado, ex.: videos/achadinhos.mp4 ou imagens/capa.jpg."},
+          "legenda":{"type":"string","description":"Legenda completa da publicação, com hashtags."}
+        },"required":["arquivo"]}
+    """.trimIndent()
+    override val category = ToolCategory.SENSIVEL
+
+    override fun describeAction(arguments: JSONObject): String =
+        "Abrir Instagram para publicar: ${arguments.optString("arquivo")}"
+
+    override suspend fun execute(arguments: JSONObject): ToolResult {
+        val path = arguments.requireString("arquivo").trim().trimStart('/')
+        val file = File(workspace.root, path)
+        if (!file.canonicalPath.startsWith(workspace.root.canonicalPath)) {
+            return ToolResult.error("Caminho inválido: $path")
+        }
+        if (!file.exists()) {
+            return ToolResult.error(
+                "Arquivo \"$path\" não encontrado. Crie a foto/vídeo antes " +
+                    "ou confira com listar_arquivos."
+            )
+        }
+        val mime = when (file.extension.lowercase()) {
+            "mp4" -> "video/mp4"
+            "png" -> "image/png"
+            "jpg", "jpeg" -> "image/jpeg"
+            else -> return ToolResult.error(
+                "Só dá para postar foto (jpg/png) ou vídeo (mp4) no Instagram."
+            )
+        }
+        return try {
+            val uri = FileProvider.getUriForFile(
+                context, "com.bbs.ai.fileprovider", file
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = mime
+                setPackage("com.instagram.android")
+                putExtra(Intent.EXTRA_STREAM, uri)
+                val legenda = arguments.optStringOrNull("legenda")
+                if (!legenda.isNullOrBlank()) {
+                    putExtra(Intent.EXTRA_TEXT, legenda)
+                }
+                addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_ACTIVITY_NEW_TASK
+                )
+            }
+            context.startActivity(intent)
+            ToolResult.ok(
+                "Instagram aberto com \"${file.name}\" e a legenda pronta na " +
+                    "tela de publicação. Avise o Bruno para conferir e tocar " +
+                    "em Compartilhar para publicar."
+            )
+        } catch (e: Exception) {
+            ToolResult.error(
+                "Não consegui abrir o Instagram (ele está instalado e logado?): " +
+                    (e.message ?: "erro desconhecido")
+            )
+        }
     }
 }

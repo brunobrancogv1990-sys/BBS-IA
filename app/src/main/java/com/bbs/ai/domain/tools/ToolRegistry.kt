@@ -80,6 +80,7 @@ class ToolRegistry(
         GenerateImageTool(workspace),
         CreatePresentationVideoTool(workspace),
         ExportNarrationTool(workspace, voiceManager),
+        PostInstagramTool(appContext, workspace),
         // Documentos e projetos
         CreateSpreadsheetTool(workspace),
         ReadDocumentTool(workspace, apiClient, settingsProvider),
