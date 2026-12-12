@@ -45,13 +45,13 @@ suspend fun downloadGeneratedImage(
     val encoded = URLEncoder.encode(prompt, "UTF-8").replace("+", "%20")
     val seed = (prompt.hashCode() and 0x7fffffff) % 100000
     val url = "https://image.pollinations.ai/prompt/$encoded" +
-        "?width=$width&height=$height&nologo=true&seed=$seed&model=turbo&referrer=bbs-ia"
+        "?width=$width&height=$height&nologo=true&seed=$seed&model=flux&enhance=true&referrer=bbs-ia"
     // O serviço gratuito limita pedidos seguidos (HTTP 402/429): tenta
     // de novo com espera crescente antes de desistir.
     var ultimoErro = ""
     for (tentativa in 1..4) {
         if (tentativa > 1) {
-            kotlinx.coroutines.delay(12_000L * (tentativa - 1))
+            kotlinx.coroutines.delay(16_000L * (tentativa - 1))
         }
         val request = Request.Builder().url(url)
             .header("User-Agent", "BBS-IA/4.0 (Android)")
