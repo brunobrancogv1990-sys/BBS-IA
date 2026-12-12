@@ -22,7 +22,26 @@ android {
         // chave que o próprio Bruno colar nas Configurações.
     }
 
+    // Assinatura FIXA (chave guardada como segredo no GitHub): sem ela,
+    // cada compilação gerava uma assinatura nova e o Android recusava
+    // atualizar por cima ("conflito com pacote já existente").
+    signingConfigs {
+        create("bbs") {
+            val ks = file("bbs-release.p12")
+            if (ks.exists()) {
+                storeFile = ks
+                storePassword = "bbs-ia-assinatura"
+                keyAlias = "bbs"
+                keyPassword = "bbs-ia-assinatura"
+                storeType = "PKCS12"
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("bbs")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
