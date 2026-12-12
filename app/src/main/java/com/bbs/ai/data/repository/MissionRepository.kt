@@ -54,6 +54,31 @@ class MissionRepository(private val db: AppDatabase) {
         )
     }
 
+    /** Registra trabalho feito no chat como missão concluída (histórico). */
+    suspend fun recordCompletedMission(
+        objective: String,
+        report: String,
+        conversationId: Long?
+    ): Long {
+        val now = System.currentTimeMillis()
+        return db.missionDao().insert(
+            MissionEntity(
+                objective = objective.trim().take(300),
+                plan = "",
+                status = MissionStatus.CONCLUIDA,
+                progress = "Trabalho executado no chat e concluído.",
+                report = report.take(4000),
+                pendingAuthorization = null,
+                authorizationDecision = null,
+                conversationId = conversationId,
+                createdAt = now,
+                updatedAt = now,
+                startedAt = now,
+                finishedAt = now
+            )
+        )
+    }
+
     suspend fun updateState(
         id: Long,
         status: String,
