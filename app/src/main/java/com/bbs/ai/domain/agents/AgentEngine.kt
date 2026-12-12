@@ -126,14 +126,27 @@ class AgentEngine(
                 return stopText
             }
 
+            var tentativasRede = 0
             val result = try {
-                apiClient.chatWithTools(
+                var resposta: com.bbs.ai.data.api.ChatResult? = null
+                while (resposta == null) {
+                    try {
+                        resposta = apiClient.chatWithTools(
                     baseUrl = settings.effectiveBaseUrl,
                     apiKey = settings.effectiveApiKey,
                     model = settings.model,
                     messages = messages,
-                    tools = if (toolsEnabled) definitions else emptyList()
-                )
+                            tools = if (toolsEnabled) definitions else emptyList()
+                        )
+                    } catch (e: ApiException) {
+                        val codigo = e.httpCode ?: 0
+                        val transitorio = codigo == 429 || codigo >= 500
+                        if (!transitorio || tentativasRede >= 2) throw e
+                        tentativasRede++
+                        kotlinx.coroutines.delay(4_000L * tentativasRede)
+                    }
+                }
+                resposta!!
             } catch (e: ApiException) {
                 if (toolsEnabled && isToolsUnsupported(e)) {
                     // O modelo/provedor não aceita ferramentas: cai para
