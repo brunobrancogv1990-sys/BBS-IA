@@ -517,23 +517,27 @@ class PostInstagramTool(
     private val context: Context,
     private val workspace: FileWorkspace
 ) : AiTool {
-    override val name = "postar_instagram"
+    override val name = "postar_rede_social"
     override val description =
-        "Abre o Instagram com uma foto ou vídeo já criado (arquivo da pasta " +
-            "do aplicativo, ex.: videos/meu-video.mp4 ou imagens/foto.jpg) e " +
-            "a legenda pronta, na tela de publicação. Use depois de criar o " +
-            "conteúdo quando o Bruno pedir para postar. O toque final em " +
-            "Compartilhar é dele."
+        "Abre a rede social pedida (Instagram, TikTok, Facebook, WhatsApp, " +
+            "YouTube, Kwai, Threads ou X) com uma foto ou vídeo já criado " +
+            "(arquivo da pasta do aplicativo, ex.: videos/meu-video.mp4 ou " +
+            "imagens/foto.jpg) e a legenda pronta, na tela de publicação. " +
+            "Use depois de criar o conteúdo quando o Bruno pedir para " +
+            "postar em qualquer rede social. O toque final em " +
+            "Compartilhar/Publicar é dele."
     override val parametersSchema = """
         {"type":"object","properties":{
           "arquivo":{"type":"string","description":"Caminho do arquivo criado, ex.: videos/achadinhos.mp4 ou imagens/capa.jpg."},
+          "rede":{"type":"string","description":"Rede social: instagram, tiktok, facebook, whatsapp, youtube, kwai, threads ou x. Padrão: instagram."},
           "legenda":{"type":"string","description":"Legenda completa da publicação, com hashtags."}
         },"required":["arquivo"]}
     """.trimIndent()
     override val category = ToolCategory.SENSIVEL
 
     override fun describeAction(arguments: JSONObject): String =
-        "Abrir Instagram para publicar: ${arguments.optString("arquivo")}"
+        "Abrir ${arguments.optString("rede").ifBlank { "instagram" }} " +
+            "para publicar: ${arguments.optString("arquivo")}"
 
     override suspend fun execute(arguments: JSONObject): ToolResult {
         val path = arguments.requireString("arquivo").trim().trimStart('/')
@@ -552,16 +556,32 @@ class PostInstagramTool(
             "png" -> "image/png"
             "jpg", "jpeg" -> "image/jpeg"
             else -> return ToolResult.error(
-                "Só dá para postar foto (jpg/png) ou vídeo (mp4) no Instagram."
+                "Só dá para postar foto (jpg/png) ou vídeo (mp4) em rede social."
             )
         }
         return try {
             val uri = FileProvider.getUriForFile(
                 context, "com.bbs.ai.fileprovider", file
             )
+            val rede = arguments.optStringOrNull("rede")?.lowercase()?.trim()
+                ?: "instagram"
+            val pacote = when (rede) {
+                "instagram", "insta" -> "com.instagram.android"
+                "tiktok", "tik tok" -> "com.zhiliaoapp.musically"
+                "facebook", "face" -> "com.facebook.katana"
+                "whatsapp", "whats", "zap" -> "com.whatsapp"
+                "youtube" -> "com.google.android.youtube"
+                "kwai" -> "com.kwai.video"
+                "threads" -> "com.instagram.barcelona"
+                "x", "twitter" -> "com.twitter.android"
+                else -> return ToolResult.error(
+                    "Rede \"$rede\" não reconhecida. Use instagram, tiktok, " +
+                        "facebook, whatsapp, youtube, kwai, threads ou x."
+                )
+            }
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = mime
-                setPackage("com.instagram.android")
+                setPackage(pacote)
                 putExtra(Intent.EXTRA_STREAM, uri)
                 val legenda = arguments.optStringOrNull("legenda")
                 if (!legenda.isNullOrBlank()) {
@@ -574,13 +594,13 @@ class PostInstagramTool(
             }
             context.startActivity(intent)
             ToolResult.ok(
-                "Instagram aberto com \"${file.name}\" e a legenda pronta na " +
-                    "tela de publicação. Avise o Bruno para conferir e tocar " +
-                    "em Compartilhar para publicar."
+                "Rede social ($rede) aberta com \"${file.name}\" e a legenda " +
+                    "pronta na tela de publicação. Avise o Bruno para " +
+                    "conferir e tocar em Compartilhar/Publicar."
             )
         } catch (e: Exception) {
             ToolResult.error(
-                "Não consegui abrir o Instagram (ele está instalado e logado?): " +
+                "Não consegui abrir a rede social (está instalada e logada?): " +
                     (e.message ?: "erro desconhecido")
             )
         }
