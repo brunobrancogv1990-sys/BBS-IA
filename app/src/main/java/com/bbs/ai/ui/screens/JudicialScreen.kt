@@ -42,6 +42,7 @@ import java.util.Locale
 fun JudicialScreen(viewModel: ChatViewModel) {
     var numero by remember { mutableStateOf("") }
     var nome by remember { mutableStateOf("") }
+    var cpf by remember { mutableStateOf("") }
     var tribunalAlias by remember { mutableStateOf("api_publica_tjes") }
     var apelido by remember { mutableStateOf("") }
     val result by viewModel.judicialResult.collectAsState()
@@ -98,6 +99,37 @@ fun JudicialScreen(viewModel: ChatViewModel) {
         )
 
         Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Busca por nome ou CPF: a base pública do CNJ só encontra " +
+                "pelo número do processo (nome/CPF não são públicos nela). " +
+                "Por isso, nome/CPF aqui vira uma ordem pra BBS IA pesquisar " +
+                "nas consultas públicas do tribunal e no Jusbrasil, achar os " +
+                "números e confirmar cada um no CNJ.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        OutlinedTextField(
+            value = cpf,
+            onValueChange = { cpf = it },
+            label = { Text("CPF (para busca no tribunal)") },
+            placeholder = { Text("Ex.: 000.000.000-00") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        Button(
+            onClick = {
+                viewModel.sendMessage(
+                    "Pesquise meus processos públicos pelo CPF " + cpf +
+                        " e pelo nome Bruno Branco da Silva: use a web e as " +
+                        "consultas públicas oficiais (TJ-ES e outros tribunais) " +
+                        "e o Jusbrasil para achar os números, confirme cada " +
+                        "número no DataJud e me entregue a lista com tribunal, " +
+                        "número, situação e últimas movimentações, separando " +
+                        "homônimos."
+                )
+            },
+            enabled = !busy && cpf.isNotBlank()
+        ) { Text("Pesquisar pelo CPF") }
+
         Text(
             text = "Ou pesquise pelo nome da parte:",
             style = MaterialTheme.typography.titleSmall
