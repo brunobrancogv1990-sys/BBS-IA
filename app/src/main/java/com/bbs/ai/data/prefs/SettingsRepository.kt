@@ -89,7 +89,7 @@ data class AiSettings(
         /**
          * URL padrão do servidor da BBS IA — ÚNICO lugar para trocar
          * após a implantação gratuita no Render (ex.:
-         * "https://bbs-ia-backend.onrender.com"). Vazia por enquanto:
+         * "https://bbs-ia-backend.vercel.app"). Vazia por enquanto:
          * nenhum servidor é fingido antes de existir de verdade. O
          * Bruno também pode colar o endereço nas Configurações.
          */
