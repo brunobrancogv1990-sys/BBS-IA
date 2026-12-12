@@ -54,6 +54,17 @@ jobs:
       - name: Dar permissão ao Gradle Wrapper
         run: chmod +x gradlew
 
+      - name: Restaurar chave de assinatura fixa
+        env:
+          BBS_KEYSTORE_BASE64: ${{ secrets.BBS_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$BBS_KEYSTORE_BASE64" ]; then
+            echo "$BBS_KEYSTORE_BASE64" | base64 -d > app/bbs-release.p12
+            echo "Chave de assinatura restaurada."
+          else
+            echo "AVISO: segredo BBS_KEYSTORE_BASE64 ausente; assinatura temporária."
+          fi
+
       - name: Compilar APK (debug)
         # NENHUMA chave entra no APK: a chave do Gemini fica somente no
         # servidor (backend no Render). Este build não recebe segredo
