@@ -5,6 +5,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
@@ -100,6 +101,9 @@ class MainActivity : ComponentActivity() {
             BbsAiTheme {
                 val viewModel: ChatViewModel = viewModel(factory = factory)
                 var screen by remember { mutableStateOf(Screen.CHAT) }
+                BackHandler(enabled = screen != Screen.CHAT) {
+                    screen = Screen.CHAT
+                }
                 val conversations by viewModel.conversations.collectAsState()
                 val settings by viewModel.settings.collectAsState()
 
