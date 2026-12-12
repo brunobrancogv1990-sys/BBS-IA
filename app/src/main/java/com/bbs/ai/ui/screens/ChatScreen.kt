@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
@@ -55,6 +56,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.bbs.ai.domain.agents.ConfirmationDecision
@@ -371,11 +376,12 @@ private fun ExecutionPanel(steps: List<PanelStep>, isRunning: Boolean) {
                 ) {
                     StepIcon(step.status)
                     Spacer(modifier = Modifier.width(8.dp))
+                    SelectionContainer(modifier = Modifier.weight(1f)) {
                     Text(
                         text = step.texto,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f)
+                        style = MaterialTheme.typography.bodyMedium
                     )
+                    }
                 }
             }
         }
@@ -427,14 +433,16 @@ private fun MessageBubble(message: ChatMessage, onSpeak: () -> Unit) {
             modifier = Modifier.widthIn(max = 320.dp)
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
+                SelectionContainer {
                 Text(
-                    text = message.content,
+                    text = markdownLeve(message.content),
                     color = if (isUser) {
                         MaterialTheme.colorScheme.onPrimary
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     }
                 )
+                }
                 if (!isUser) {
                     IconButton(
                         onClick = onSpeak,
@@ -449,5 +457,22 @@ private fun MessageBubble(message: ChatMessage, onSpeak: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Renderiza **negrito** simples e remove crases de código do texto da IA. */
+private fun markdownLeve(texto: String) = buildAnnotatedString {
+    val limpo = texto.replace("`", "")
+    var i = 0
+    while (i < limpo.length) {
+        val abre = limpo.indexOf("**", i)
+        if (abre < 0) { append(limpo.substring(i)); break }
+        val fecha = limpo.indexOf("**", abre + 2)
+        if (fecha < 0) { append(limpo.substring(i)); break }
+        append(limpo.substring(i, abre))
+        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+            append(limpo.substring(abre + 2, fecha))
+        }
+        i = fecha + 2
     }
 }
