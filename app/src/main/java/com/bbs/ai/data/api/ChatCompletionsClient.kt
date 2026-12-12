@@ -94,7 +94,7 @@ open class ChatCompletionsClient(
                 })
                 put("tool_choice", "auto")
             }
-            put("temperature", 0.7)
+            put("temperature", 0.4)
         }
         val request = Request.Builder()
             .url(url)
