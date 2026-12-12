@@ -13,8 +13,8 @@ android {
         applicationId = "com.bbs.ai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "4.0.0"
+        versionCode = 5
+        versionName = "4.0.1"
 
         // NENHUMA chave de API entra no APK (exigência final do Bruno):
         // a chave do Gemini fica somente no servidor (backend). O app
