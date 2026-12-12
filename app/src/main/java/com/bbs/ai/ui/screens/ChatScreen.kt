@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Send
@@ -51,11 +53,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -81,7 +86,8 @@ fun ChatScreen(viewModel: ChatViewModel) {
     val isListening by viewModel.isListening.collectAsState()
     val voiceText by viewModel.voiceText.collectAsState()
 
-    var input by remember { mutableStateOf("") }
+    var input by rememberSaveable { mutableStateOf("") }
+    var anexoBase64 by remember { mutableStateOf<String?>(null) }
     var micDenied by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -94,6 +100,14 @@ fun ChatScreen(viewModel: ChatViewModel) {
             viewModel.startVoiceInput()
         } else {
             micDenied = true
+        }
+    }
+
+    val fotoLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            anexoBase64 = imagemParaBase64(context, uri)
         }
     }
 
@@ -224,6 +238,23 @@ fun ChatScreen(viewModel: ChatViewModel) {
                     }
                 )
             }
+            IconButton(onClick = {
+                fotoLauncher.launch(
+                    androidx.activity.result.PickVisualMediaRequest(
+                        ActivityResultContracts.PickVisualMedia.ImageOnly
+                    )
+                )
+            }) {
+                Icon(
+                    Icons.Default.AttachFile,
+                    contentDescription = "Anexar foto",
+                    tint = if (anexoBase64 != null) {
+                        MaterialTheme.colorScheme.secondary
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    }
+                )
+            }
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
@@ -241,12 +272,13 @@ fun ChatScreen(viewModel: ChatViewModel) {
             } else {
                 Button(
                     onClick = {
-                        if (input.isNotBlank()) {
-                            viewModel.sendMessage(input)
+                        if (input.isNotBlank() || anexoBase64 != null) {
+                            viewModel.sendMessage(input, anexoBase64)
                             input = ""
+                            anexoBase64 = null
                         }
                     },
-                    enabled = input.isNotBlank()
+                    enabled = input.isNotBlank() || anexoBase64 != null
                 ) {
                     Icon(Icons.Default.Send, contentDescription = "Enviar")
                     Spacer(modifier = Modifier.width(4.dp))
@@ -430,7 +462,7 @@ private fun MessageBubble(message: ChatMessage, onSpeak: () -> Unit) {
             } else {
                 MaterialTheme.colorScheme.surfaceVariant
             },
-            modifier = Modifier.widthIn(max = 320.dp)
+            modifier = Modifier.fillMaxWidth(0.92f)
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
                 SelectionContainer {
@@ -444,6 +476,20 @@ private fun MessageBubble(message: ChatMessage, onSpeak: () -> Unit) {
                 )
                 }
                 if (!isUser) {
+                    val clipboard = LocalClipboardManager.current
+                    Row {
+                    IconButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(message.content))
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.ContentCopy,
+                            contentDescription = "Copiar resposta",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                     IconButton(
                         onClick = onSpeak,
                         modifier = Modifier.size(32.dp)
@@ -454,6 +500,7 @@ private fun MessageBubble(message: ChatMessage, onSpeak: () -> Unit) {
                             modifier = Modifier.size(18.dp)
                         )
                     }
+                    }
                 }
             }
         }
@@ -463,6 +510,8 @@ private fun MessageBubble(message: ChatMessage, onSpeak: () -> Unit) {
 /** Renderiza **negrito** simples e remove crases de código do texto da IA. */
 private fun markdownLeve(texto: String) = buildAnnotatedString {
     val limpo = texto.replace("`", "")
+        .replace(Regex("(?m)^#{1,6}\\s+"), "")
+        .replace(Regex("\\[(.+?)\\]\\((.+?)\\)"), "$1 ($2)")
     var i = 0
     while (i < limpo.length) {
         val abre = limpo.indexOf("**", i)
@@ -475,4 +524,38 @@ private fun markdownLeve(texto: String) = buildAnnotatedString {
         }
         i = fecha + 2
     }
+}
+
+/** Lê a foto escolhida, reduz para no máximo 1024px e devolve JPEG base64. */
+private fun imagemParaBase64(
+    context: android.content.Context,
+    uri: android.net.Uri
+): String? = try {
+    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+    val bitmap = bytes?.let {
+        android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)
+    }
+    if (bitmap == null) {
+        null
+    } else {
+        val maior = maxOf(bitmap.width, bitmap.height)
+        val escala = if (maior > 1024) 1024f / maior else 1f
+        val reduzida = if (escala < 1f) {
+            android.graphics.Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * escala).toInt().coerceAtLeast(1),
+                (bitmap.height * escala).toInt().coerceAtLeast(1),
+                true
+            )
+        } else {
+            bitmap
+        }
+        val saida = java.io.ByteArrayOutputStream()
+        reduzida.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, saida)
+        android.util.Base64.encodeToString(
+            saida.toByteArray(), android.util.Base64.NO_WRAP
+        )
+    }
+} catch (e: Exception) {
+    null
 }

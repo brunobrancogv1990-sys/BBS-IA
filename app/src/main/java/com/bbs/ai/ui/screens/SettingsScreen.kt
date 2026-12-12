@@ -243,7 +243,7 @@ fun SettingsScreen(
             value = backendUrl,
             onValueChange = { backendUrl = it },
             label = { Text("Servidor da BBS IA") },
-            placeholder = { Text("Ex.: https://bbs-ia-backend.onrender.com") },
+            placeholder = { Text("Ex.: https://bbs-ia-backend.vercel.app") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)

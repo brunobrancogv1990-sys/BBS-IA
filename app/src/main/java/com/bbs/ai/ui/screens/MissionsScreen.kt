@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -17,6 +18,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -222,7 +224,26 @@ private fun MissionDetails(mission: Mission, viewModel: ChatViewModel) {
         Text(text = mission.report, style = MaterialTheme.typography.bodySmall)
     }
     Spacer(modifier = Modifier.height(8.dp))
-    OutlinedButton(onClick = { viewModel.deleteMission(mission.id) }) {
+    var confirmandoExclusao by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { confirmandoExclusao = true }) {
         Text("Excluir missão")
+    }
+    if (confirmandoExclusao) {
+        AlertDialog(
+            onDismissRequest = { confirmandoExclusao = false },
+            title = { Text("Excluir missão?") },
+            text = { Text("A missão e o andamento dela serão apagados. Tem certeza?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmandoExclusao = false
+                    viewModel.deleteMission(mission.id)
+                }) { Text("Excluir") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmandoExclusao = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 }
