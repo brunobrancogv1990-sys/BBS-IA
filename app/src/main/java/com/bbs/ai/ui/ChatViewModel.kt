@@ -207,8 +207,10 @@ class ChatViewModel(
      * planeja, usa ferramentas, pede autorização nas ações sensíveis,
      * verifica resultados e entrega o trabalho (ou o bloqueio exato).
      */
-    fun sendMessage(text: String) {
-        val content = text.trim()
+    fun sendMessage(text: String, imageBase64: String? = null) {
+        val content = text.trim().ifBlank {
+            if (imageBase64 != null) "Analise esta imagem e me diga o que vê." else ""
+        }
         if (content.isEmpty() || _isLoading.value) return
         val settings = _settings.value
         if (settings == null || settings.effectiveApiKey.isBlank()) {
@@ -252,6 +254,12 @@ class ChatViewModel(
                 val history = chatRepository
                     .lastMessages(conversationId, MAX_HISTORY_MESSAGES)
                     .map { ApiMessage(it.role.value, it.content) }
+                    .let { msgs ->
+                        if (imageBase64 == null || msgs.isEmpty()) msgs
+                        else msgs.dropLast(1) + msgs.last().copy(
+                            imageBase64 = imageBase64
+                        )
+                    }
                 val systemPrompt = SystemPrompt.build(
                     extraInstruction = settings.systemPrompt,
                     memories = memoryProvider.recent(limit = 20),
